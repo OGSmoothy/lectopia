@@ -3,14 +3,17 @@
 Ta bibliothèque personnelle (livres, romans, mangas, BD) en **PWA mobile-first** : 100 % locale, sans serveur ni compte, installable sur l'écran d'accueil et utilisable hors-ligne.
 
 ## Fonctionnalités
-- **Ajout rapide** : recherche par titre/auteur/ISBN (Google Books, repli Open Library) ou **scan du code-barres** avec la caméra
-- **« Je l'ai déjà ? »** : détection des doublons (ISBN ou titre + tome) au scan, en librairie
-- **Séries & tomes manquants** : vue par série, tomes manquants en pointillés → un tap pour les mettre en wishlist
-- **Suivi de lecture** : statut (à lire / en cours / lu), progression en pages, note ★, notes perso, citations, prêts
-- **Wishlist** séparée de la collection
-- **Gamification** : XP & niveaux, série de jours, missions hebdo, 13 badges, objectif annuel
-- **Statistiques** : livres terminés par mois, répartition, auteurs favoris, note moyenne
-- **Sauvegarde / restauration** JSON, export CSV, thème sombre / clair / auto
+- **Ajout rapide** : recherche (titre, auteur, ISBN) ou scan du code-barres, avec **mode librairie** (« je l'ai déjà ? » en un coup d'œil) et **ajout en rafale**
+- **Doublons intelligents** : ISBN, titre + tome, et détection des éditions « proches »
+- **Collection** : étagères/tags, sélection multiple (appui long), vues grille / liste / **étagère visuelle** / séries, prix et budget
+- **Séries & tomes manquants** : tomes manquants cliquables → wishlist, recherche du tome suivant, « du même auteur »
+- **Lecture** : statuts, progression, **sessions chronométrées**, notes, citations, prêts avec rappel
+- **Gamification** : XP & niveaux, série + semaine, missions hebdo, **défis du mois**, 19 badges, objectifs annuel et quotidien
+- **Stats** : livres par mois (par année), temps de lecture, pages/heure, budget, répartition, auteurs
+- **Bilan annuel** partageable en image
+- **Fiabilité** : bouton retour du téléphone, « Annuler » après chaque suppression/ajout, points de restauration automatiques, stockage persistant
+- **Données** : sauvegarde/restauration JSON, export CSV, **import CSV (Goodreads inclus)**
+- **Confort** : thème sombre/clair/auto, taille du texte, contraste renforcé
 
 ## Mise en ligne (GitHub Pages)
 1. Pousse ce dossier à la racine de la branche `main` d'un dépôt GitHub
