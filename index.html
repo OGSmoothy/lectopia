@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lectopia</title>
+<meta name="description" content="Lectopia — ta bibliothèque personnelle : livres, romans, mangas, BD.">
+<meta name="theme-color" content="#0b0b14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lectopia">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b6bff"/><stop offset="1" stop-color="#ff5fa2"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffb547"/><stop offset="1" stop-color="#ff6b6b"/>
+    </linearGradient>
+    <linearGradient id="g3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#4cc9f0"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<main id="app" aria-live="polite"></main>
+
+<nav id="tabbar" aria-label="Navigation">
+  <button data-act="tab" data-tab="home" aria-label="Accueil"></button>
+  <button data-act="tab" data-tab="lib" aria-label="Bibliothèque"></button>
+  <button class="fab" data-act="add" aria-label="Ajouter un livre"></button>
+  <button data-act="tab" data-tab="wish" aria-label="Wishlist"></button>
+  <button data-act="tab" data-tab="stats" aria-label="Statistiques"></button>
+</nav>
+
+<div id="sheets"></div>
+<div id="toast" role="status"></div>
+<div id="fx" aria-hidden="true"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
