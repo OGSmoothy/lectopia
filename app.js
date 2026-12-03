@@ -280,7 +280,7 @@ function applyTheme() {
 }
 function cover(b, o = {}) {
   const hue = hash(b.title) % 360;
-  const vol = b.volume && o.vol !== false ? `<span class="vol">T${esc(b.volume)}</span>` : '';
+  const vol = b.volume && o.vol !== false ? `<span class="vol t-${b.type || 'livre'}">T${esc(b.volume)}</span>` : '';
   const tick = b.status === 'read' && !b.wishlist && o.tick !== false ? '<span class="tick">✓</span>' : '';
   const chk = o.sel ? '<span class="selmark">✓</span>' : '';
   return `<div class="cover"><div class="cover-fb" style="--h:${hue}"><span>${esc(b.title)}</span></div>${b.cover ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(b.cover)}" alt="" onerror="this.remove()">` : ''}${vol}${tick}${chk}</div>`;
@@ -305,14 +305,35 @@ function animateCounts(anim) {
 /* ───────────────────────── vues principales ───────────────────────── */
 const app = $('#app');
 let renderedView = null, sel = null;
+const TAB_ORDER = ['home', 'lib', 'wish', 'stats'];
+function updateTabInd() {
+  const b = $('#tabbar [data-tab].on'), ind = $('#tabbar .ind'); if (!b || !ind) return;
+  ind.style.setProperty('--x', (b.offsetLeft + b.offsetWidth / 2 - 27) + 'px');
+}
+addEventListener('resize', updateTabInd);
+/* indicateur glissant des contrôles segmentés */
+const segMem = {};
+function initSegs(root, animate) {
+  $$('.seg', root).forEach((sg, idx) => {
+    const on = $('button.on', sg); if (!on) return;
+    let ind = $('.seg-ind', sg); const fresh = !ind;
+    if (fresh) { ind = document.createElement('i'); ind.className = 'seg-ind'; sg.prepend(ind); }
+    const set = (l, w) => { ind.style.width = w + 'px'; ind.style.transform = `translateX(${l}px)`; };
+    const l = on.offsetLeft, w = on.offsetWidth; const key = animate ? `${S.ui.view}:${idx}` : null;
+    if (key && segMem[key] && fresh) { set(segMem[key].l, segMem[key].w); ind.getBoundingClientRect(); requestAnimationFrame(() => set(l, w)); } else set(l, w);
+    if (key) segMem[key] = { l, w };
+  });
+}
 function render() {
   applyTheme(); checkChallenges();
   const v = S.ui.view;
   $$('#tabbar [data-tab]').forEach((b) => { b.classList.toggle('on', b.dataset.tab === v); const k = { home: 'home', lib: 'lib', wish: 'heart', stats: 'stats' }[b.dataset.tab]; if (!b.innerHTML) b.innerHTML = I[k]; });
   const fab = $('#tabbar .fab'); if (!fab.innerHTML) fab.innerHTML = I.plus;
   const html = { home: viewHome, lib: viewLib, wish: viewWish, stats: viewStats }[v]();
-  const same = renderedView === v; renderedView = v;
-  app.innerHTML = `<div class="view ${same ? 'still' : ''}">${html}</div>`;
+  const prev = renderedView; const same = prev === v; renderedView = v;
+  const dir = same ? 'still' : prev === null ? 'first' : TAB_ORDER.indexOf(v) > TAB_ORDER.indexOf(prev) ? 'from-r' : 'from-l';
+  app.innerHTML = `<div class="view ${dir}">${html}</div>`;
+  $('#tabbar').dataset.a = v; updateTabInd(); initSegs(app, true);
   animateCounts(!same); updateSelBar(); updateTimerBar();
 }
 
@@ -368,23 +389,23 @@ function viewHome() {
   <div class="bento">
     <section class="glass card span2 tint-v"><h3>📖 En cours ${reading.length > 1 ? `<span class="muted">${reading.length} livres</span>` : ''}</h3>${readingCards}</section>
 
-    <section class="glass card"><h3>Objectif ${year}</h3>
+    <section class="glass card tint-g"><h3>Objectif ${year}</h3>
       ${ring(goal ? doneYear / goal : 0, `${cnt(doneYear)}<span style="font-size:14px;opacity:.6">/${goal || '–'}</span>`, 'livres lus', 'g3')}</section>
-    <section class="glass card"><h3>Aujourd'hui</h3>
+    <section class="glass card tint-b"><h3>Aujourd'hui</h3>
       ${ring(dg ? todayP / dg : 0, `${cnt(todayP)}<span style="font-size:14px;opacity:.6">/${dg || '–'}</span>`, 'pages', 'g2')}</section>
 
     <section class="glass card span2 tint-a"><h3>Série de lecture <span class="muted">Record ${bestStreak()} j</span></h3>
-      <div class="row-between"><div><div class="big">🔥 ${cnt(st)}</div><div class="sub">${st > 1 ? 'jours d\'affilée' : st === 1 ? 'jour de lecture' : 'Lis quelques pages !'}</div></div></div>${weekDots()}</section>
+      <div class="row-between"><div><div class="big plain"><span class="flame">🔥</span> <span class="n">${cnt(st)}</span></div><div class="sub">${st > 1 ? 'jours d\'affilée' : st === 1 ? 'jour de lecture' : 'Lis quelques pages !'}</div></div></div>${weekDots()}</section>
 
     <section class="glass card span2 tint-p"><h3>Niveau ${lv.l} <span class="muted">${lv.x} XP</span></h3>
       <div class="row-between" style="margin-bottom:10px"><div style="font-size:20px;font-weight:900;letter-spacing:-.03em">${levelName(lv.l)}</div><div class="sub" style="margin:0">→ ${lv.to} XP</div></div>
       <div class="bar"><i style="width:${Math.round(lv.pct * 100)}%"></i></div>
       ${nextBadge ? `<div class="sub mt">Prochain badge : ${nextBadge.e} <b style="color:var(--text)">${nextBadge.n}</b> — ${nextBadge.d}</div>` : ''}</section>
 
-    <section class="glass card span2"><h3>Défis de ${MONTHS_LONG[new Date().getMonth()]} <span class="muted">+30 XP</span></h3>
+    <section class="glass card span2 tint-b"><h3>Défis de ${MONTHS_LONG[new Date().getMonth()]} <span class="muted">+30 XP</span></h3>
       ${chs.map((m) => { const d = m.v >= m.max; return `<div class="mission ${d ? 'done' : ''}"><div class="ic">${d ? '✓' : m.e}</div><div class="tx"><b>${m.t}</b><div class="bar ${d ? 'g' : 'a'}"><i style="width:${Math.round(clamp(m.v / m.max, 0, 1) * 100)}%"></i></div></div><div class="n">${m.v}/${m.max}</div></div>`; }).join('')}</section>
 
-    <section class="glass card span2"><h3>Missions de la semaine</h3>
+    <section class="glass card span2 tint-v"><h3>Missions de la semaine</h3>
       ${ms.map((m) => { const d = m.v >= m.max; return `<div class="mission ${d ? 'done' : ''}"><div class="ic">${d ? '✓' : m.e}</div><div class="tx"><b>${m.t}</b><div class="bar ${d ? 'g' : ''}"><i style="width:${Math.round(clamp(m.v / m.max, 0, 1) * 100)}%"></i></div></div><div class="n">${Math.min(m.v, m.max)}/${m.max}</div></div>`; }).join('')}</section>
 
     <section class="glass card span2"><h3>Ma collection</h3>
@@ -424,7 +445,7 @@ function viewLib() {
   return `
   <div class="page-title">Bibliothèque <small id="libCount"></small></div>
   <label class="search glass">${I.search}<input id="q" type="search" placeholder="Titre, auteur, série, étagère…" value="${esc(q)}" autocomplete="off" data-in="q"></label>
-  <div class="chips">${['all', ...Object.keys(TYPES)].map((t) => `<button class="chip ${type === t ? 'on' : ''}" data-act="ftype" data-v="${t}">${t === 'all' ? 'Tout' : TYPES[t].emoji + ' ' + TYPES[t].plural} · ${counts(t)}</button>`).join('')}</div>
+  <div class="chips">${['all', ...Object.keys(TYPES)].map((t) => `<button class="chip ${type === t ? 'on' : ''}" data-act="ftype" data-v="${t}" ${t === 'all' ? '' : `data-t="${t}"`}>${t === 'all' ? 'Tout' : TYPES[t].emoji + ' ' + TYPES[t].plural} · ${counts(t)}</button>`).join('')}</div>
   <div class="chips">${[['all', 'Tous'], ['toread', 'À lire'], ['reading', 'En cours'], ['read', 'Lus']].map(([k, l]) => `<button class="chip ${status === k ? 'on' : ''}" data-act="fstatus" data-v="${k}">${l}</button>`).join('')}</div>
   ${tags.length ? `<div class="chips"><button class="chip ${S.ui.tag === 'all' ? 'on' : ''}" data-act="ftag" data-v="all">🏷 Toutes les étagères</button>${tags.map((t) => `<button class="chip ${S.ui.tag === t ? 'on' : ''}" data-act="ftag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
   <div class="toolbar">
@@ -448,11 +469,11 @@ function libList() {
     return `<div class="slot"><button class="spine ${selCls(b.id)}" data-act="open" data-id="${b.id}" style="--h:${hash(b.title + b.author) % 360};height:${h}px;width:${w}px" aria-label="${esc(b.title)}"><span>${esc(b.title)}</span>${b.status === 'read' ? '<i>✓</i>' : ''}</button></div>`;
   }).join('')}</div><p class="hint">Plus le livre est épais, plus il a de pages.</p>`;
   if (mode === 'list') return `<div class="list">${list.map((b, i) => `
-    <div class="row glass ${selCls(b.id)}" data-act="open" data-id="${b.id}" style="animation-delay:${Math.min(i, 12) * 25}ms">${cover(b, { tick: false, sel: sel && sel.has(b.id) })}
+    <div class="row glass t-${b.type} ${selCls(b.id)}" data-act="open" data-id="${b.id}" style="animation-delay:${Math.min(i, 12) * 25}ms">${cover(b, { tick: false, sel: sel && sel.has(b.id) })}
       <div class="tx"><b>${esc(b.title)}</b><span>${esc(b.author || '—')}</span>
-      <div><span class="badge ${b.status === 'read' ? 'g' : b.status === 'reading' ? 'a' : ''}" style="display:inline-block;margin-top:5px">${STATUS[b.status]}</span><span class="badge v">${TYPES[b.type].label}</span>${b.tags.slice(0, 2).map((t) => `<span class="badge">${esc(t)}</span>`).join('')}${b.rating ? stars(b.rating) : ''}</div></div></div>`).join('')}</div>`;
+      <div><span class="badge ${b.status === 'read' ? 'g' : b.status === 'reading' ? 'a' : ''}" style="display:inline-block;margin-top:5px">${STATUS[b.status]}</span><span class="badge t-${b.type}">${TYPES[b.type].label}</span>${b.tags.slice(0, 2).map((t) => `<span class="badge">${esc(t)}</span>`).join('')}${b.rating ? stars(b.rating) : ''}</div></div></div>`).join('')}</div>`;
   return `<div class="grid">${list.map((b, i) => `
-    <div class="item ${selCls(b.id)}" data-act="open" data-id="${b.id}" style="animation-delay:${Math.min(i, 15) * 20}ms">${cover(b, { sel: sel && sel.has(b.id) })}
+    <div class="item t-${b.type} ${selCls(b.id)}" data-act="open" data-id="${b.id}" style="animation-delay:${Math.min(i, 15) * 20}ms">${cover(b, { sel: sel && sel.has(b.id) })}
       <div class="t">${esc(b.title)}</div><div class="a">${esc(b.author || '—')}</div>
       ${b.status === 'reading' && b.pages ? `<div class="bar pbar"><i style="width:${Math.round(clamp(b.progress / b.pages, 0, 1) * 100)}%"></i></div>` : ''}</div>`).join('')}</div>`;
 }
@@ -486,8 +507,8 @@ function viewWish() {
   return `<div class="page-title">Wishlist <small>${list.length}</small></div>
   <p class="sub mb" style="margin-top:-6px">Les livres que tu veux acheter. Ils ne comptent pas dans ta bibliothèque.${budget ? ` <b style="color:var(--text)">Budget : ${money(budget)}</b>` : ''}</p>
   ${list.length ? `<div class="list">${list.map((b, i) => `
-    <div class="row glass" style="animation-delay:${Math.min(i, 12) * 25}ms"><div data-act="open" data-id="${b.id}" style="width:52px;flex:none">${cover(b)}</div>
-      <div class="tx" data-act="open" data-id="${b.id}"><b>${esc(b.title)}</b><span>${esc(b.author || '—')}</span><span class="badge v">${TYPES[b.type].label}</span>${b.price ? `<span class="badge a">${money(b.price)}</span>` : ''}</div>
+    <div class="row glass t-${b.type}" style="animation-delay:${Math.min(i, 12) * 25}ms"><div data-act="open" data-id="${b.id}" style="width:52px;flex:none">${cover(b)}</div>
+      <div class="tx" data-act="open" data-id="${b.id}"><b>${esc(b.title)}</b><span>${esc(b.author || '—')}</span><span class="badge t-${b.type}">${TYPES[b.type].label}</span>${b.price ? `<span class="badge a">${money(b.price)}</span>` : ''}</div>
       <div style="display:flex;flex-direction:column;gap:6px"><button class="pill sm pri" data-act="bought" data-id="${b.id}">Acheté ✓</button><button class="pill sm danger" data-act="del" data-id="${b.id}">Retirer</button></div></div>`).join('')}</div>`
     : '<div class="empty"><div class="em">🎁</div><h3>Wishlist vide</h3><p>Repère un livre en librairie, scanne-le : tu sauras tout de suite si tu l\'as déjà.</p><button class="pill pri" data-act="add">Chercher un livre</button></div>'}`;
 }
@@ -522,7 +543,7 @@ function viewStats() {
     <section class="glass card tint-a"><div class="big">${avg}<span style="font-size:18px">★</span></div><div class="sub">note moyenne</div></section>
     <section class="glass card tint-p"><div class="big">${cnt(o.length)}</div><div class="sub">livres possédés</div></section>
 
-    <section class="glass card span2"><h3><span>Livres terminés</span><span class="yearnav"><button data-act="year" data-d="-1" aria-label="Année précédente">‹</button><b>${year}</b><button data-act="year" data-d="1" aria-label="Année suivante" ${year >= nowY ? 'disabled' : ''}>›</button></span></h3>
+    <section class="glass card span2 tint-v"><h3><span>Livres terminés</span><span class="yearnav"><button data-act="year" data-d="-1" aria-label="Année précédente">‹</button><b>${year}</b><button data-act="year" data-d="1" aria-label="Année suivante" ${year >= nowY ? 'disabled' : ''}>›</button></span></h3>
       <div class="bars">${perMonth.map((n, i) => `<div><em>${n || ''}</em><i class="${n ? '' : 'z'}" style="height:${n ? Math.round(n / maxM * 78) + 8 : 4}%"></i><span>${MONTHS[i][0]}</span></div>`).join('')}</div>
       <div class="sub mt">${doneY} livre${doneY > 1 ? 's' : ''} en ${year}</div></section>
 
@@ -533,7 +554,7 @@ function viewStats() {
     <section class="glass card span2"><h3>Répartition</h3>
       ${byType.length ? byType.map(([t, n]) => `<div class="hbar"><span>${TYPES[t].emoji} ${TYPES[t].plural}</span><div class="bar"><i style="width:${n / maxT * 100}%"></i></div><b>${n}</b></div>`).join('') : '<p class="sub">Pas encore de données.</p>'}</section>
 
-    ${top.length ? `<section class="glass card span2"><h3>Auteurs les plus présents</h3>${top.map(([a, bs]) => `<div class="hbar"><span style="width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a)}</span><div class="bar a"><i style="width:${bs.length / top[0][1].length * 100}%"></i></div><b>${bs.length}</b></div>`).join('')}</section>` : ''}
+    ${top.length ? `<section class="glass card span2 tint-b"><h3>Auteurs les plus présents</h3>${top.map(([a, bs]) => `<div class="hbar"><span style="width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a)}</span><div class="bar a"><i style="width:${bs.length / top[0][1].length * 100}%"></i></div><b>${bs.length}</b></div>`).join('')}</section>` : ''}
 
     ${spent ? `<section class="glass card span2 tint-a"><h3>💶 Budget livres</h3>
       <div class="tiles"><div class="tile"><b>${money(spent)}</b><span>valeur totale</span></div><div class="tile"><b>${money(spentY)}</b><span>achats ${nowY}</span></div><div class="tile"><b>${money(spent / priced.length)}</b><span>prix moyen</span></div></div>
@@ -598,6 +619,8 @@ function openSheet(title, body, { onClose, id } = {}) {
   ov._onClose = onClose;
   ov.addEventListener('click', (e) => { if (e.target === ov) closeSheet(ov); });
   sheets.appendChild(ov); document.body.style.overflow = 'hidden'; syncHistory();
+  $('.sheet', ov).classList.add('fresh'); setTimeout(() => { const s = $('.sheet', ov); s && s.classList.remove('fresh'); }, 1100);
+  initSegs(ov, false);
   return ov;
 }
 function closeSheet(ov) {
@@ -679,7 +702,7 @@ function openDetail(id) {
 }
 function refreshDetail(id) {
   const ov = $(`[data-sid="detail:${id}"]`); const b = byId(id);
-  if (ov && b) { const body = $('.sheet-body', ov); const st = body.scrollTop; body.innerHTML = detailHTML(b); body.scrollTop = st; }
+  if (ov && b) { const body = $('.sheet-body', ov); const st = body.scrollTop; body.innerHTML = detailHTML(b); body.scrollTop = st; initSegs(body, false); }
   render();
 }
 
@@ -863,6 +886,7 @@ function renderAdd() {
     $('#isbnGo', body).onclick = () => { const v = $('#isbnIn', body).value.replace(/[^\dXx]/g, ''); if (isIsbn(v)) { A.scan.paused = true; onScanned(v); } else toast('ISBN invalide (10 ou 13 chiffres)'); };
     scanHint(); startScan();
   }
+  initSegs(body, false);
 }
 function scanHint() {
   const h = $('#scanHint'); if (!h) return;
@@ -1112,7 +1136,7 @@ const ACT = {
   goto: (el) => { S.ui.view = el.dataset.tab; if (el.dataset.status) S.ui.status = el.dataset.status; save(); render(); scrollTo({ top: 0 }); },
   add: () => openAdd(),
   addtab: (el) => { stopScan(); A.tab = el.dataset.v; A.results = []; A.msg = ''; renderAdd(); },
-  scanmode: (el) => { A.scan.mode = el.dataset.v; $$('#scanModes button').forEach((b) => b.classList.toggle('on', b === el)); scanHint(); },
+  scanmode: (el) => { A.scan.mode = el.dataset.v; $$('#scanModes button').forEach((b) => b.classList.toggle('on', b === el)); initSegs(el.closest('.seg').parentElement, false); scanHint(); },
   torch: (el) => { const t = A.scan.track; if (!t) return; A.scan.torch = !A.scan.torch; t.applyConstraints({ advanced: [{ torch: A.scan.torch }] }).catch(() => toast('Lampe indisponible')); el.classList.toggle('on', A.scan.torch); },
   'sv-next': () => resumeScan(),
   'sv-add': (el) => { const c = A.scan.cur; if (!c) return; addBook(candToBook(c, el.dataset.wl === '1')); vibrate([10, 40, 10]); toast(el.dataset.wl === '1' ? 'Ajouté à la wishlist ♡' : 'Ajouté à ta bibliothèque ✓'); resumeScan(); },
@@ -1178,8 +1202,8 @@ const ACT = {
   recap: () => openRecap(),
   snooze: () => { const d = new Date(); d.setDate(d.getDate() + 7); S.settings.snooze = ymd(d); save(); render(); },
   toastact: () => { const f = toastFn; toastFn = null; $('#toast').classList.remove('show'); f && f(); },
-  theme: (el) => { S.settings.theme = el.dataset.v; save(); applyTheme(); $$('[data-act=theme]').forEach((b) => b.classList.toggle('on', b === el)); },
-  fontscale: (el) => { S.settings.fontScale = +el.dataset.v; save(); applyTheme(); $$('[data-act=fontscale]').forEach((b) => b.classList.toggle('on', b === el)); },
+  theme: (el) => { S.settings.theme = el.dataset.v; save(); applyTheme(); $$('[data-act=theme]').forEach((b) => b.classList.toggle('on', b === el)); initSegs(el.closest('.sheet-body'), false); },
+  fontscale: (el) => { S.settings.fontScale = +el.dataset.v; save(); applyTheme(); $$('[data-act=fontscale]').forEach((b) => b.classList.toggle('on', b === el)); initSegs(el.closest('.sheet-body'), false); },
   contrast: (el) => { S.settings.contrast = !S.settings.contrast; save(); applyTheme(); el.classList.toggle('on', S.settings.contrast); },
   install: async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; } },
   export: () => { S.settings.lastExport = today(); flush(); download(`lectopia-sauvegarde-${today()}.json`, JSON.stringify(S, null, 1), 'application/json'); toast('Sauvegarde téléchargée ✓'); render(); },
@@ -1235,6 +1259,33 @@ document.addEventListener('change', (e) => {
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (sheets.children.length) closeSheet(); else if (sel) exitSel(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && A.ov) stopScan(); });
+
+/* swipe gauche/droite pour changer d'onglet */
+let sw = null;
+document.addEventListener('touchstart', (e) => {
+  if (sheets.children.length || sel || e.touches.length !== 1 || e.target.closest('.scroller,.hscroll,.chips,.shelf,input,textarea,select,.bars,#selbar,.seg,#timerbar')) { sw = null; return; }
+  const t = e.touches[0]; sw = { x: t.clientX, y: t.clientY, t: Date.now() };
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (!sw) return; const t = e.changedTouches[0]; const dx = t.clientX - sw.x, dy = t.clientY - sw.y, s = sw; sw = null;
+  if (Math.abs(dx) > 70 && Math.abs(dy) < 45 && Math.abs(dx) > Math.abs(dy) * 2 && Date.now() - s.t < 650) {
+    const i = TAB_ORDER.indexOf(S.ui.view) + (dx < 0 ? 1 : -1);
+    if (i >= 0 && i < TAB_ORDER.length) { vibrate(6); ACT.tab({ dataset: { tab: TAB_ORDER[i] } }); }
+  }
+}, { passive: true });
+document.addEventListener('pointerdown', (e) => {
+  const h = e.target.closest('.sheet .grab, .sheet .sheet-head'); if (!h || e.target.closest('button')) return;
+  const sh = h.closest('.sheet'), ov = sh.parentElement; if (ov.closing) return;
+  const y0 = e.clientY; let dy = 0;
+  sh.style.animation = 'none'; sh.style.transition = 'none';
+  const mv = (ev) => { dy = Math.max(0, ev.clientY - y0); sh.style.transform = `translateY(${dy}px)`; ov.style.background = `rgba(5,5,12,${(.55 * (1 - Math.min(1, dy / 420))).toFixed(3)})`; };
+  const up = () => {
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    if (dy > 110) { sh.style.animation = ''; sh.style.transform = ''; sh.style.transition = ''; ov.style.background = ''; closeSheet(ov); }
+    else { sh.style.transition = 'transform .4s cubic-bezier(.2,1.2,.3,1)'; sh.style.transform = ''; ov.style.background = ''; }
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
 
 /* ───────────────────────── démarrage ───────────────────────── */
 snapshot(); keepStorage();
