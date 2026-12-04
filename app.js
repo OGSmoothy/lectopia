@@ -814,8 +814,8 @@ function gb(it) {
   return { title: v.title || '', author: (v.authors || []).join(', '), cover: cv, isbn, pages: v.pageCount || 0, year: (v.publishedDate || '').slice(0, 4), publisher: v.publisher || '', desc: v.description || '', cats: (v.categories || []).join(' ') };
 }
 var gbDown = 0;
-async function bnfSearch(text, byIsbn) {
-  const q = byIsbn ? `bib.isbn adj "${text}"` : `bib.anywhere all "${text.replace(/"/g, ' ')}"`;
+async function bnfSearch(text, byIsbn, custom) {
+  const q = custom || (byIsbn ? `bib.isbn adj "${text}"` : `bib.anywhere all "${text.replace(/"/g, ' ')}"`);
   const r = await fetch(`https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=${encodeURIComponent(q)}&recordSchema=dublincore&maximumRecords=${byIsbn ? 3 : 12}`);
   if (!r.ok) throw new Error(r.status);
   const x = new DOMParser().parseFromString(await r.text(), 'text/xml');
@@ -902,17 +902,52 @@ function coverChk(img) {
 }
 const imgOk = (u) => new Promise((r) => { const i = new Image(); i.referrerPolicy = 'no-referrer'; const t = setTimeout(() => r(false), 6000);
   i.onload = () => { clearTimeout(t); r(i.naturalWidth >= 60 && i.naturalHeight >= 80); }; i.onerror = () => { clearTimeout(t); r(false); }; i.src = u; });
+// série + tome : « One Piece » T54 → { base: 'One Piece', vol: '54' }
+function volInfo(b) {
+  let base = String(b.series || b.title || '').trim(), vol = String(b.volume || '').trim().replace(/^0+(?=\d)/, '');
+  const re = /^(.*?)[\s,:–-]*(?:tome|t\.?|vol(?:ume)?\.?|n°|#)?\s*0*(\d{1,3})$/i;
+  if (!vol) { const m = base.match(re); if (m && m[1].trim().length > 1) { base = m[1].trim(); vol = m[2]; } }
+  else { const m = base.match(re); if (m && m[2] === vol && m[1].trim().length > 1) base = m[1].trim(); }
+  base = base.replace(/[\s,:–-]*(?:tome|t\.?|vol(?:ume)?\.?)$/i, '').trim();
+  return { base, vol };
+}
+// ISBN candidats d'un livre saisi à la main (pas d'ISBN) : BnF (titre exact de la série + tome), puis Open Library
+async function volumeIsbns(b) {
+  const { base, vol } = volInfo(b); const out = []; const add = (x) => { const k = isbn13(x); if (k && !out.includes(k)) out.push(k); };
+  if (base && vol) {
+    try { const r = await bnfSearch(`${base}. ${vol}`, false, `bib.title adj "${base.replace(/"/g, ' ')}. ${vol}"`); r.forEach((it) => add(it.isbn)); } catch (e) { /* suite */ }
+    try {
+      const f = 'title,cover_i,isbn,language';
+      const j = await fetchT(`https://openlibrary.org/search.json?q=${encodeURIComponent(base + ' ' + vol)}&limit=12&fields=${f}`);
+      const re = new RegExp(`(^|[^\\d])0*${vol}([^\\d]|$)`);
+      (j.docs || []).filter((d) => re.test(d.title || '')).forEach((d) => {
+        const l = (d.isbn || []).map(isbn13).filter(Boolean);
+        l.filter((x) => x.startsWith('9782')).forEach(add); l.slice(0, 3).forEach(add);
+        if (d.cover_i) out.push('olid:' + d.cover_i);
+      });
+    } catch (e) { /* suite */ }
+  }
+  return out;
+}
 async function findCover(b) {
   const tryIsbn = async (isbn) => { for (const u of coverUrls(isbn)) if (await imgOk(u)) return u; return ''; };
+  const found = (u, isbn) => { if (isbn && !b.isbn) b.isbn = isbn; return u; };
   let url = b.isbn ? await tryIsbn(b.isbn) : '';
-  if (!url && b.title) {
+  if (url) return url;
+  // 1) série + tome (mangas, BD)
+  for (const x of await volumeIsbns(b)) {
+    if (x.startsWith('olid:')) { const u = `https://covers.openlibrary.org/b/id/${x.slice(5)}-L.jpg`; if (await imgOk(u)) return u; continue; }
+    const u = await tryIsbn(x); if (u) return found(u, x);
+  }
+  // 2) recherche générale par titre et auteur
+  if (b.title) {
     const r = await searchBooks(`${b.title} ${b.author || ''}`);
     for (const c of r.items.slice(0, 6)) {
       const u = (c.isbn && await tryIsbn(c.isbn)) || (c.cover && await imgOk(c.cover) ? c.cover : '');
-      if (u) { url = u; if (!b.isbn && c.isbn) b.isbn = isbn13(c.isbn) || c.isbn; break; }
+      if (u) return found(u, c.isbn ? isbn13(c.isbn) || c.isbn : '');
     }
   }
-  return url;
+  return '';
 }
 async function autoCover(b, silent) {
   if (!b) return;
