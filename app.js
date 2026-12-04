@@ -658,13 +658,98 @@ function confirmSheet(title, text, label, cb, cls = 'danger', cancel = 'Annuler'
   $('#cfOk', ov).onclick = () => { cb(); closeSheet(ov); };
 }
 
+/* ───────────────────────── livre en 3D (doigt + gyroscope) ───────────────────────── */
+function book3dHTML(b) {
+  const h = hash(b.title) % 360, D = clamp(Math.round((b.pages || 240) / 13), 14, 44);
+  return `<div class="b3d" style="--W:156px;--H:234px;--D:${D}px;--h:${h}">
+    <div class="b3d-stage" aria-label="Livre en 3D : glisse pour le faire tourner">
+      <div class="b3d-shadow"></div>
+      <div class="b3d-book">
+        <div class="b3d-f b3d-front">${cover(b, { tick: false })}<div class="b3d-glare"><i></i><u></u></div></div>
+        <div class="b3d-f b3d-back"><b>${esc(b.title)}</b><span>${esc(b.author || '')}</span>${b.pages ? `<em>${b.pages} pages</em>` : ''}${b.isbn ? `<em>ISBN ${esc(b.isbn)}</em>` : ''}<s>Lectopia</s></div>
+        <div class="b3d-f b3d-spine"><span>${esc(b.title)}</span></div>
+        <div class="b3d-f b3d-pages"></div><div class="b3d-f b3d-top"></div><div class="b3d-f b3d-bot"></div>
+      </div>
+    </div>
+    <div class="b3d-bar"><button class="pill sm b3d-gy ${S.settings.gyro ? 'on' : ''}" data-act="b3dgyro">🧭 Gyroscope</button><span>Glisse pour tourner · double tap pour retourner</span></div>
+  </div>`;
+}
+function initBook3d(root) {
+  const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  $$('.b3d-stage', root).forEach((st) => {
+    if (st._b3d) return;
+    const bk = $('.b3d-book', st), gl = $('.b3d-glare i', st), hl = $('.b3d-glare u', st), sh = $('.b3d-shadow', st);
+    let rx = -8, ry = 26, tx = -8, ty = 26, vx = 0, vy = 0, drag = false, lx = 0, ly = 0, lastIn = 0, moved = 0, lastTap = 0;
+    let gyro = false, b0 = null, g0 = null, ori = null, seen = false;
+    const api = st._b3d = {
+      setGyro(on) {
+        gyro = on; S.settings.gyro = on; save(); b0 = g0 = null; seen = false;
+        const btn = $('.b3d-gy', st.closest('.b3d')); if (btn) btn.classList.toggle('on', on);
+        if (on) addEventListener('deviceorientation', onOri); else removeEventListener('deviceorientation', onOri);
+      },
+      get gyro() { return gyro; },
+      recal() { b0 = g0 = null; },
+    };
+    function onOri(e) {
+      if (e.beta == null || e.gamma == null) return; seen = true; ori = e;
+      if (b0 == null) { b0 = e.beta; g0 = e.gamma; }
+    }
+    const snap = () => Math.round(ty / 180) * 180;
+    st.addEventListener('pointerdown', (e) => {
+      drag = true; lx = e.clientX; ly = e.clientY; vx = vy = 0; moved = 0; lastIn = performance.now();
+      try { st.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+    });
+    st.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+      ty += dx * .7; tx = clamp(tx - dy * .5, -60, 60); vy = dx * .7; vx = -dy * .5; lastIn = performance.now();
+    });
+    const up = () => {
+      if (!drag) return; drag = false;
+      if (moved < 8) { // simple tap : double tap = retourner le livre
+        const n = performance.now();
+        if (n - lastTap < 320) { ty = snap() + (Math.abs(ty - snap()) > 90 ? 0 : 180); vy = vx = 0; vibrate(8); lastTap = 0; } else lastTap = n;
+      }
+      lastIn = performance.now();
+    };
+    st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+    st.addEventListener('dblclick', (e) => e.preventDefault());
+    const t0 = performance.now();
+    (function loop(now) {
+      if (!st.isConnected) { removeEventListener('deviceorientation', onOri); return; }
+      if (!drag) {
+        if (gyro && ori && b0 != null) {
+          ty = snap() + clamp((ori.gamma - g0) * 1.1, -55, 55); tx = clamp(-8 + (ori.beta - b0) * .9, -50, 50); vx = vy = 0;
+        } else if (Math.abs(vy) > .04 || Math.abs(vx) > .04) {      // inertie après un lancer
+          ty += vy; tx = clamp(tx + vx, -60, 60); vy *= .94; vx *= .94;
+        } else if (now - lastIn > 1800) {                            // retour doux + léger balancement
+          const base = snap(), t = (now - t0) / 1000;
+          ty += ((base + (reduce ? 0 : Math.sin(t * .7) * 22 + 8)) - ty) * .04;
+          tx += ((-8 + (reduce ? 0 : Math.sin(t * 1.1) * 5)) - tx) * .04;
+        }
+      }
+      rx += (tx - rx) * .16; ry += (ty - ry) * .16;
+      bk.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+      const a = ((ry % 360) + 360) % 360, front = a < 90 || a > 270;
+      gl.style.transform = `translate3d(${(-ry % 360 * .9).toFixed(1)}px,${(rx * 3).toFixed(1)}px,0)`;
+      hl.style.opacity = front ? Math.min(.55, .12 + Math.abs(Math.sin(ry * Math.PI / 180)) * .5 + Math.abs(rx) / 160).toFixed(2) : 0;
+      hl.style.transform = `translate3d(${(ry * -.6 % 200).toFixed(1)}px,${(rx * -2).toFixed(1)}px,0)`;
+      sh.style.transform = `translate3d(${(Math.sin(ry * Math.PI / 180) * 26).toFixed(1)}px,0,0) scaleX(${(1 - Math.abs(Math.sin(ry * Math.PI / 180)) * .35).toFixed(3)})`;
+      requestAnimationFrame(loop);
+    })(performance.now());
+    // le gyroscope se réactive tout seul s'il était activé (Android ; sur iPhone il faut ré-appuyer)
+    if (S.settings.gyro && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') api.setGyro(true);
+    else if (S.settings.gyro) { addEventListener('deviceorientation', onOri); setTimeout(() => { if (seen) { gyro = true; const btn = $('.b3d-gy', st.closest('.b3d')); if (btn) btn.classList.add('on'); } else removeEventListener('deviceorientation', onOri); }, 700); }
+  });
+}
+
 /* ───────────────────────── fiche livre ───────────────────────── */
 function detailHTML(b) {
   const pct = b.pages ? clamp(b.progress / b.pages, 0, 1) : 0; const run = S.timer && S.timer.id === b.id;
   const sugg = [...new Set([...PRESET_TAGS, ...allTags()])].filter((t) => !b.tags.includes(t)).slice(0, 8);
   const bg = b.cover ? `url('${esc(b.cover)}')` : `linear-gradient(135deg,hsl(${hash(b.title) % 360} 70% 45%),hsl(${(hash(b.title) + 60) % 360} 70% 25%))`;
   return `
-  <div class="hero-wrap" style="--bgimg:${bg}"><div class="hero">${cover(b, { tick: false })}
+  <div class="hero-wrap" style="--bgimg:${bg}">${book3dHTML(b)}<div class="hero">
     <div class="tx"><h2>${esc(b.title)}</h2><div class="auth">${esc(b.author || 'Auteur inconnu')}</div>
       <div class="meta">${TYPES[b.type].emoji} ${TYPES[b.type].label}${b.series ? ` · ${esc(b.series)}${b.volume ? ' T' + esc(b.volume) : ''}` : ''}<br>${[b.publisher, b.year, b.pages ? b.pages + ' p.' : ''].filter(Boolean).map(esc).join(' · ')}${b.isbn ? `<br>ISBN ${esc(b.isbn)}` : ''}</div>
     </div></div></div>
@@ -704,11 +789,12 @@ function detailHTML(b) {
 }
 function openDetail(id) {
   const b = byId(id); if (!b) return;
-  openSheet(b.wishlist ? 'Wishlist' : 'Fiche livre', detailHTML(b), { id: 'detail:' + id });
+  const ov = openSheet(b.wishlist ? 'Wishlist' : 'Fiche livre', detailHTML(b), { id: 'detail:' + id });
+  initBook3d(ov);
 }
 function refreshDetail(id) {
   const ov = $(`[data-sid="detail:${id}"]`); const b = byId(id);
-  if (ov && b) { const body = $('.sheet-body', ov); const st = body.scrollTop; body.innerHTML = detailHTML(b); body.scrollTop = st; initSegs(body, false); }
+  if (ov && b) { const body = $('.sheet-body', ov); const st = body.scrollTop; body.innerHTML = detailHTML(b); body.scrollTop = st; initSegs(body, false); initBook3d(body); }
   render();
 }
 
@@ -1382,6 +1468,16 @@ const ACT = {
   deltag: (el) => { const b = byId(el.dataset.id); b.tags = b.tags.filter((t) => t !== el.dataset.t); save(); refreshDetail(b.id); },
   addtagin: (el) => { const b = byId(el.dataset.id); const t = $('#tagIn').value.trim().slice(0, 24); if (!t) return; if (!b.tags.includes(t)) b.tags.push(t); save(); refreshDetail(b.id); },
   edit: (el) => openForm(el.dataset.id),
+  b3dgyro: async (el) => {
+    const st = $('.b3d-stage', el.closest('.b3d')); if (!st || !st._b3d) return;
+    const api = st._b3d;
+    if (api.gyro) { api.setGyro(false); toast('Gyroscope désactivé'); return; }
+    if (typeof DeviceOrientationEvent === 'undefined') { toast('Gyroscope indisponible sur cet appareil'); return; }
+    try {
+      if (typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') { toast('Autorisation refusée'); return; } }
+      api.setGyro(true); toast('Incline ton téléphone 🧭');
+    } catch (e) { toast('Gyroscope indisponible'); }
+  },
   autocover: (el) => autoCover(byId(el.dataset.id)),
   owncover: (el) => { const inp = $('#ownCover') || (() => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.id = 'ownCover'; i.hidden = true; i.onchange = () => { ownCoverFrom(i.files[0], i.dataset.id); i.value = ''; }; document.body.appendChild(i); return i; })(); inp.dataset.id = el.dataset.id; inp.click(); },
   autocovers: (el) => { S.settings.autoCover = S.settings.autoCover === false; save(); el.classList.toggle('on', S.settings.autoCover !== false); if (S.settings.autoCover !== false) coverSweep(false, 12); },
