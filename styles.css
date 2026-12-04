@@ -699,7 +699,6 @@ body.touring{overflow:hidden}
 :root[data-theme="light"] .b3d-shadow{background:radial-gradient(ellipse at center,rgba(40,30,80,.35),transparent 68%)}
 .b3d-bar{display:flex;align-items:center;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:2px}
 .b3d-bar span{font-size:11px;color:var(--muted)}
-.b3d-gy.on{background:var(--grad);color:#fff;border-color:transparent}
 .hero-wrap .hero{margin-top:10px}
 
 /* ═════════ cinématique d'ouverture — transform + opacity uniquement, logo toujours net ═════════ */
