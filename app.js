@@ -1714,7 +1714,7 @@ render();
 const launched = handleLaunchParams();
 if (!launched && !localStorage.getItem(TOUR_KEY)) {
   if (HAD_DATA) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* ignore */ } }
-  else setTimeout(startTour, 3800);
+  else setTimeout(startTour, 4900);
 }
 setTimeout(() => syncNow(), 2500);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
