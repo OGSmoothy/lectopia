@@ -630,19 +630,38 @@ body.selecting #timerbar{bottom:calc(var(--sab) + 88px)}
 /* ═════════ v3.1 : assets Gemini ═════════ */
 .logo .mark{width:40px;height:40px;border-radius:12px;box-shadow:0 6px 20px rgba(139,107,255,.45),0 0 0 1px rgba(255,255,255,.12);animation:bob 4s ease-in-out infinite}
 .logo{gap:10px}
-.hero{position:relative;display:block;margin:2px -16px 16px;padding:22px 16px 20px;overflow:hidden;border-radius:26px;isolation:isolate}
-.hero h1,.hero p{display:block}
-.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:url(icons/banner.webp) center/cover;opacity:0;
-  -webkit-mask-image:linear-gradient(#000 50%,transparent);mask-image:linear-gradient(#000 50%,transparent);animation:heroPan 22s ease-in-out infinite alternate}
-:root[data-theme="dark"] .hero::before{opacity:.85}
-@media (prefers-color-scheme:dark){:root[data-theme="auto"] .hero::before{opacity:.85}}
-:root[data-theme="dark"] .hero h1,:root[data-theme="dark"] .hero p{text-shadow:0 2px 18px rgba(10,8,30,.8)}
-@keyframes heroPan{from{transform:scale(1.08) translateX(-2%)}to{transform:scale(1.18) translateX(2%)}}
-.em-img{width:min(260px,70%);height:auto;border-radius:30px;display:block;margin:0 auto 6px;animation:bob 4.2s ease-in-out infinite;box-shadow:0 14px 34px rgba(124,92,255,.3)}
-:root[data-theme="dark"] .em-img{box-shadow:none;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent);mask-image:radial-gradient(closest-side,#000 62%,transparent)}
-@media (prefers-color-scheme:dark){:root[data-theme="auto"] .em-img{box-shadow:none;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent);mask-image:radial-gradient(closest-side,#000 62%,transparent)}}
 #splash{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:#0c0b1d;transition:opacity .6s .15s,visibility .6s .15s}
 #splash.off{opacity:0;visibility:hidden}
 #splash img{width:150px;height:150px;border-radius:36px;box-shadow:0 20px 60px rgba(139,107,255,.55);animation:splashIn .9s cubic-bezier(.2,1.2,.3,1) both}
 @keyframes splashIn{from{opacity:0;transform:scale(.6) rotate(-8deg)}}
-@media (prefers-reduced-motion:reduce){.hero::before,.em-img,.logo .mark{animation:none}}
+@media (prefers-reduced-motion:reduce){.logo .mark{animation:none}}
+
+/* ═════════ tutoriel guidé ═════════ */
+#tour{position:fixed;inset:0;z-index:95;transition:opacity .4s}
+#tour.out{opacity:0;pointer-events:none}
+.tour-hole{position:fixed;opacity:0;box-shadow:0 0 0 100vmax rgba(6,5,18,.78),0 0 0 3px rgba(255,255,255,.55),0 0 34px 6px rgba(139,107,255,.7);
+  transition:top .55s cubic-bezier(.3,1.15,.4,1),left .55s cubic-bezier(.3,1.15,.4,1),width .55s cubic-bezier(.3,1.15,.4,1),height .55s cubic-bezier(.3,1.15,.4,1),border-radius .4s,opacity .3s;
+  animation:hole 2.4s ease-in-out infinite;pointer-events:none}
+@keyframes hole{50%{box-shadow:0 0 0 100vmax rgba(6,5,18,.78),0 0 0 3px rgba(255,255,255,.8),0 0 46px 12px rgba(255,95,162,.6)}}
+.tour-card{position:fixed;left:50%;bottom:calc(var(--sab) + 96px);width:min(calc(100% - 28px),380px);transform:translateX(-50%);padding:18px 18px 16px;border-radius:26px;
+  background:rgba(22,20,44,.9);color:#f4f2ff;border:1px solid rgba(255,255,255,.2);box-shadow:0 24px 70px rgba(0,0,0,.55);
+  transition:top .5s cubic-bezier(.3,1.15,.4,1),bottom .5s cubic-bezier(.3,1.15,.4,1)}
+.tour-card.at-top{bottom:auto;top:calc(var(--sat) + 16px)}
+.tour-card.at-mid{bottom:auto;top:50%;transform:translate(-50%,-50%)}
+.tour-card.swap{animation:tourIn .5s cubic-bezier(.2,1.1,.3,1) both}
+.tour-card.at-mid.swap{animation-name:tourInMid}
+@keyframes tourIn{from{opacity:0;transform:translateX(calc(-50% + 40px))}}
+@keyframes tourInMid{from{opacity:0;transform:translate(calc(-50% + 40px),-50%)}}
+.tour-card h3{font-size:19px;font-weight:900;letter-spacing:-.02em;margin:10px 0 6px;color:#fff}
+.tour-card p{font-size:14px;line-height:1.5;color:#cfcbe8}
+.tour-emoji{font-size:44px;line-height:1;animation:bob 3s ease-in-out infinite}
+.tour-dots{display:flex;gap:5px}
+.tour-dots i{height:5px;flex:1;border-radius:9px;background:rgba(255,255,255,.18);transition:background .3s}
+.tour-dots i.done{background:rgba(255,255,255,.5)}
+.tour-dots i.on{background:var(--grad)}
+.tour-btns{display:flex;gap:8px;align-items:center;margin-top:14px;justify-content:flex-end}
+.tour-btns .pill{color:var(--text)}
+.tour-btns .pill.pri{color:#fff}
+.tour-btns .tour-skip{margin-right:auto;color:#a8a3c8;font-weight:700;font-size:14px;padding:8px 4px}
+body.touring{overflow:hidden}
+.tour-btns .pill:not(.pri){color:#fff;background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.2)}

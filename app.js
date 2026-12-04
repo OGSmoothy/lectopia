@@ -69,6 +69,7 @@ function hydrate(raw) {
   s.v = 2;
   return s;
 }
+const HAD_DATA = !!localStorage.getItem(KEY);
 let S;
 try { S = hydrate(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = hydrate({}); }
 let q = '';
@@ -308,9 +309,13 @@ let renderedView = null, sel = null;
 const TAB_ORDER = ['home', 'lib', 'wish', 'stats'];
 function updateTabInd() {
   const b = $('#tabbar [data-tab].on'), ind = $('#tabbar .ind'); if (!b || !ind) return;
-  ind.style.setProperty('--x', (b.offsetLeft + b.offsetWidth / 2 - 27) + 'px');
+  const nav = $('#tabbar'), W = nav.clientWidth, fr = (W - 76) / 4;
+  const c = { home: fr * .5, lib: fr * 1.5, wish: fr * 2.5 + 76, stats: fr * 3.5 + 76 }[b.dataset.tab];
+  ind.style.setProperty('--x', (c - 27) + 'px');
 }
 addEventListener('resize', updateTabInd);
+if (window.ResizeObserver) new ResizeObserver(updateTabInd).observe($('#tabbar'));
+addEventListener('load', () => setTimeout(updateTabInd, 50));
 /* indicateur glissant des contrôles segmentés */
 const segMem = {};
 function initSegs(root, animate) {
@@ -384,7 +389,7 @@ function viewHome() {
 
   return `
   <div class="top"><div class="logo"><img class="mark" src="icons/logo-mark.png" alt="" width="40" height="40"><b>Lectopia</b></div><button class="icon-btn" data-act="settings" aria-label="Réglages">${I.gear}</button></div>
-  <div class="hello hero"><h1>${hi}${S.settings.name ? ', ' + esc(S.settings.name) : ''} 👋</h1><p>${date}</p></div>
+  <div class="hello"><h1>${hi}${S.settings.name ? ', ' + esc(S.settings.name) : ''} 👋</h1><p>${date}</p></div>
   ${banners()}
   <div class="bento">
     <section class="glass card span2 tint-v"><h3>📖 En cours ${reading.length > 1 ? `<span class="muted">${reading.length} livres</span>` : ''}</h3>${readingCards}</section>
@@ -418,7 +423,7 @@ function viewHome() {
     ${toread.length && reading.length ? `<section class="glass card span2"><h3>À lire ensuite <a data-act="goto" data-tab="lib" data-status="toread">Tout voir</a></h3>
       <div class="hscroll">${toread.slice(0, 10).map((b) => `<div class="mini" data-act="open" data-id="${b.id}">${cover(b)}<p>${esc(b.title)}</p></div>`).join('')}</div></section>` : ''}
 
-    ${!o.length ? '<section class="glass card span2 empty" style="padding:30px 20px"><img class="em-img" src="icons/empty-shelf.webp" alt="" width="260" height="216"><h3 style="text-transform:none;letter-spacing:0;display:block;font-size:18px">Ta bibliothèque est vide</h3><p>Scanne le code-barres d\'un livre ou cherche-le par titre.</p><button class="pill pri" data-act="add">Ajouter mon premier livre</button></section>' : ''}
+    ${!o.length ? '<section class="glass card span2 empty" style="padding:30px 20px"><div class="em">📚</div><h3 style="text-transform:none;letter-spacing:0;display:block;font-size:18px">Ta bibliothèque est vide</h3><p>Scanne le code-barres d\'un livre ou cherche-le par titre.</p><button class="pill pri" data-act="add">Ajouter mon premier livre</button></section>' : ''}
   </div>`;
 }
 
@@ -462,7 +467,7 @@ function libList() {
   if (mode === 'series') return seriesView(list);
   if (!list.length) return owned().length
     ? '<div class="empty"><div class="em">🔎</div><h3>Aucun résultat</h3><p>Essaie un autre filtre ou une autre recherche.</p></div>'
-    : '<div class="empty"><img class="em-img" src="icons/empty-shelf.webp" alt="" width="260" height="216"><h3>C\'est tout vide ici</h3><p>Ajoute tes livres en les scannant ou en les cherchant par titre.</p><button class="pill pri" data-act="add">Ajouter un livre</button></div>';
+    : '<div class="empty"><div class="em">📚</div><h3>C\'est tout vide ici</h3><p>Ajoute tes livres en les scannant ou en les cherchant par titre.</p><button class="pill pri" data-act="add">Ajouter un livre</button></div>';
   if (mode === 'shelf') return `<div class="shelf">${list.map((b) => {
     const p = b.pages || (b.type === 'manga' ? 190 : 300);
     const h = 118 + Math.round(clamp(p, 80, 800) / 800 * 74), w = 20 + Math.round(clamp(p, 60, 700) / 700 * 24);
@@ -510,7 +515,7 @@ function viewWish() {
     <div class="row glass t-${b.type}" style="animation-delay:${Math.min(i, 12) * 25}ms"><div data-act="open" data-id="${b.id}" style="width:52px;flex:none">${cover(b)}</div>
       <div class="tx" data-act="open" data-id="${b.id}"><b>${esc(b.title)}</b><span>${esc(b.author || '—')}</span><span class="badge t-${b.type}">${TYPES[b.type].label}</span>${b.price ? `<span class="badge a">${money(b.price)}</span>` : ''}</div>
       <div style="display:flex;flex-direction:column;gap:6px"><button class="pill sm pri" data-act="bought" data-id="${b.id}">Acheté ✓</button><button class="pill sm danger" data-act="del" data-id="${b.id}">Retirer</button></div></div>`).join('')}</div>`
-    : '<div class="empty"><img class="em-img" src="icons/empty-shelf.webp" alt="" width="260" height="216"><h3>Wishlist vide</h3><p>Repère un livre en librairie, scanne-le : tu sauras tout de suite si tu l\'as déjà.</p><button class="pill pri" data-act="add">Chercher un livre</button></div>'}`;
+    : '<div class="empty"><div class="em">🎁</div><h3>Wishlist vide</h3><p>Repère un livre en librairie, scanne-le : tu sauras tout de suite si tu l\'as déjà.</p><button class="pill pri" data-act="add">Chercher un livre</button></div>'}`;
 }
 
 function viewStats() {
@@ -1101,6 +1106,8 @@ function openSettings() {
     <div class="field-l">Taille du texte</div>
     <div class="seg full">${[[100, 'Normal'], [112, 'Grand'], [125, 'Très grand']].map(([k, l]) => `<button class="${st.fontScale === k ? 'on' : ''}" data-act="fontscale" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="switch mt ${st.contrast ? 'on' : ''}" data-act="contrast"><span>Contraste renforcé</span><i></i></div>
+    <div class="field-l">Aide</div>
+    <button class="pill" data-act="tour">🎓 Revoir le tutoriel</button>
     ${!standalone ? `<div class="field-l">Installer l'app</div>${installEvt ? '<button class="pill pri" data-act="install">📲 Installer Lectopia</button>' : `<p class="sub" style="line-height:1.5">${ios ? 'Dans Safari : bouton Partager <b>⬆︎</b> puis « Sur l\'écran d\'accueil ».' : 'Dans Chrome : menu <b>⋮</b> puis « Installer l\'application » (ou « Ajouter à l\'écran d\'accueil »).'}</p>`}` : ''}
     <div class="field-l">Mes données</div>
     <p class="sub" style="line-height:1.5;margin-bottom:10px">Tout est stocké sur ton téléphone${st.lastExport ? ` · dernière sauvegarde le ${fmt(st.lastExport)}` : ''}. <span id="persistState"></span></p>
@@ -1263,7 +1270,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && A.o
 /* swipe gauche/droite pour changer d'onglet */
 let sw = null;
 document.addEventListener('touchstart', (e) => {
-  if (sheets.children.length || sel || e.touches.length !== 1 || e.target.closest('.scroller,.hscroll,.chips,.shelf,input,textarea,select,.bars,#selbar,.seg,#timerbar')) { sw = null; return; }
+  if (sheets.children.length || sel || document.body.classList.contains('touring') || e.touches.length !== 1 || e.target.closest('.scroller,.hscroll,.chips,.shelf,input,textarea,select,.bars,#selbar,.seg,#timerbar')) { sw = null; return; }
   const t = e.touches[0]; sw = { x: t.clientX, y: t.clientY, t: Date.now() };
 }, { passive: true });
 document.addEventListener('touchend', (e) => {
@@ -1287,9 +1294,84 @@ document.addEventListener('pointerdown', (e) => {
   addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 });
 
+
+/* ───────────────────────── tutoriel guidé ───────────────────────── */
+const TOUR_KEY = 'lectopia.tour';
+const TOUR = [
+  { tab: 'home', emoji: '👋', t: 'Bienvenue sur Lectopia', d: 'Ta bibliothèque personnelle : livres, romans, mangas et BD. Je te fais faire le tour en 1 minute, onglet par onglet.' },
+  { tab: 'home', sel: '.bento > section:first-child', t: 'Accueil · ta lecture en cours', d: 'Ici ton livre du moment : ajoute des pages avec +10, lance le chrono avec ⏱ ou marque-le terminé. Chaque page lue compte pour ta série et tes objectifs.' },
+  { tab: 'home', sel: '.bento > section:nth-child(3)', t: 'Objectifs, série et niveaux', d: 'Un objectif annuel, un objectif de pages par jour, une série de jours de lecture 🔥, des XP, des badges et des défis qui changent chaque mois.' },
+  { tab: 'home', sel: '#tabbar .fab', pos: 'top', t: 'Le bouton +', d: 'Ajoute un livre en scannant son code-barres, en le cherchant par titre, ou à la main. Le mode « En magasin » te dit tout de suite si tu l\'as déjà. Le mode rafale scanne toute une pile à la suite.' },
+  { tab: 'lib', sel: '.search', t: 'Bibliothèque · chercher et filtrer', d: 'Cherche par titre, auteur, série ou étagère, puis affine avec les filtres par type (roman, manga, BD…) et par statut (à lire, en cours, lu).' },
+  { tab: 'lib', sel: '.toolbar', t: 'Trier, changer de vue', d: 'Trie ta collection et passe de la grille à la liste, à l\'étagère ou aux séries (avec les tomes qui te manquent). Le bouton ☑︎, ou un appui long sur un livre, permet d\'en modifier plusieurs d\'un coup.' },
+  { tab: 'wish', sel: '.page-title', t: 'Wishlist', d: 'Les livres que tu veux acheter, avec leur prix et le budget total. Un livre acheté passe dans ta bibliothèque en un tap.' },
+  { tab: 'stats', sel: '.page-title', t: 'Statistiques', d: 'Livres lus par mois, répartition par type, auteurs préférés, vitesse de lecture, badges débloqués, et un bilan à partager.' },
+  { tab: 'home', sel: '.icon-btn[data-act=settings]', t: 'Réglages et sauvegarde', d: 'Ton prénom, le thème, la taille du texte, et surtout la sauvegarde : tout reste sur ton téléphone, pense à exporter un fichier de secours de temps en temps. Tu peux revoir ce tutoriel ici à tout moment.' },
+  { tab: 'home', emoji: '🚀', t: 'À toi de jouer !', d: 'Ajoute ton premier livre et lance ta première lecture. Bonne lecture !', last: true },
+];
+let tourI = -1, tourStart = null;
+function tourEl() {
+  let t = $('#tour');
+  if (!t) {
+    t = document.createElement('div'); t.id = 'tour';
+    t.innerHTML = '<div class="tour-hole"></div><div class="tour-card glass"></div>';
+    document.body.appendChild(t);
+  }
+  return t;
+}
+function startTour() {
+  if (tourI >= 0) return;
+  closeAll(); if (sel) exitSel();
+  tourStart = S.ui.view; tourI = 0; document.body.classList.add('touring');
+  tourEl().classList.remove('out'); tourShow();
+}
+function endTour(done) {
+  try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* ignore */ }
+  const t = $('#tour'); tourI = -1; document.body.classList.remove('touring');
+  if (t) { t.classList.add('out'); setTimeout(() => t.remove(), 450); }
+  if (S.ui.view !== 'home') { S.ui.view = 'home'; render(); }
+  scrollTo({ top: 0 });
+  if (done === 'add') openAdd();
+}
+function tourShow() {
+  const st = TOUR[tourI], t = tourEl(), hole = $('.tour-hole', t), card = $('.tour-card', t);
+  if (S.ui.view !== st.tab) { S.ui.view = st.tab; render(); }
+  const place = () => {
+    if (tourI < 0) return;
+    let target = st.sel && $(st.sel);
+    if (target && !target.closest('#tabbar')) target.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const r = target ? target.getBoundingClientRect() : null, vh = innerHeight;
+    if (r) {
+      const pad = 8;
+      hole.style.cssText = `opacity:1;top:${r.top - pad}px;left:${r.left - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px;border-radius:${target.classList.contains('fab') ? 99 : 24}px`;
+    } else hole.style.cssText = 'opacity:1;top:50%;left:50%;width:0;height:0;border-radius:99px';
+    const top = st.pos === 'top' || (r && r.top + r.height / 2 > vh * .5) ;
+    card.classList.toggle('at-top', !!top && !!r); card.classList.toggle('at-mid', !r);
+    card.innerHTML = `${st.emoji ? `<div class="tour-emoji">${st.emoji}</div>` : ''}
+      <div class="tour-dots">${TOUR.map((_, i) => `<i class="${i === tourI ? 'on' : i < tourI ? 'done' : ''}"></i>`).join('')}</div>
+      <h3>${st.t}</h3><p>${st.d}</p>
+      <div class="tour-btns">${st.last
+        ? '<button class="pill" data-act="tour-skip">Terminer</button><button class="pill pri" data-act="tour-add">Ajouter un livre</button>'
+        : `<button class="tour-skip" data-act="tour-skip">Passer</button>${tourI > 0 ? '<button class="pill" data-act="tour-prev">←</button>' : ''}<button class="pill pri" data-act="tour-next">${tourI === 0 ? 'C\'est parti' : 'Suivant'}</button>`}</div>`;
+    card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap');
+  };
+  setTimeout(place, 60);
+}
+const tourGo = (n) => { tourI = Math.max(0, Math.min(TOUR.length - 1, tourI + n)); tourShow(); };
+ACT.tour = () => { closeAll(); setTimeout(startTour, 350); };
+ACT['tour-next'] = () => (tourI >= TOUR.length - 1 ? endTour() : tourGo(1));
+ACT['tour-prev'] = () => tourGo(-1);
+ACT['tour-skip'] = () => endTour();
+ACT['tour-add'] = () => endTour('add');
+addEventListener('resize', () => { if (tourI >= 0) tourShow(); });
+
 /* ───────────────────────── démarrage ───────────────────────── */
 snapshot(); keepStorage();
 render();
+if (!localStorage.getItem(TOUR_KEY)) {
+  if (HAD_DATA) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* ignore */ } }
+  else setTimeout(startTour, 1800);
+}
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
