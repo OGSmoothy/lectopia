@@ -1,5 +1,5 @@
 /* Lectopia — service worker : fonctionne hors-ligne, met en cache l'app et les couvertures */
-const VERSION = 'lectopia-v10';
+const VERSION = 'lectopia-v11';
 const IMG_CACHE = 'lectopia-img-v1';
 const LIB_CACHE = 'lectopia-lib-v1';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',

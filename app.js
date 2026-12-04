@@ -1647,59 +1647,90 @@ function endTour(done) {
   scrollTo({ top: 0 });
   if (done === 'add') openAdd();
 }
-function tourShow() {
-  const st = TOUR[tourI], t = tourEl(), hole = $('.tour-hole', t), card = $('.tour-card', t);
-  if (S.ui.view !== st.tab) { S.ui.view = st.tab; render(); }
-  const sels = st.sel ? [].concat(st.sel) : [];
+let tourTok = 0, tourRaf = 0;
+// attend la fin des animations finies (apparition des cartes…) avant de mesurer quoi que ce soit
+const tourSettle = () => new Promise(res => {
+  const t0 = performance.now();
+  const wait = () => {
+    const run = document.getAnimations().filter(a => {
+      try { const tg = a.effect && a.effect.target; if (!tg || (tg.closest && tg.closest('#tour'))) return false; const ti = a.effect.getComputedTiming(); return isFinite(ti.endTime) && ti.endTime < 4000 && a.playState === 'running'; } catch (e) { return false; }
+    });
+    if (!run.length || performance.now() - t0 > 1800) requestAnimationFrame(() => requestAnimationFrame(res));
+    else Promise.all(run.map(a => a.finished.catch(() => 0))).then(() => setTimeout(wait, 30));
+  };
+  wait();
+});
+function tourLayout(scroll) {
+  if (tourI < 0) return;
+  const st = TOUR[tourI], t = $('#tour'); if (!t) return;
+  const hole = $('.tour-hole', t), card = $('.tour-card', t);
+  const vw = document.documentElement.clientWidth, vh = (window.visualViewport ? visualViewport.height : innerHeight), BAR = 96;
+  const ch = card.offsetHeight || 220;
   const measure = () => {
-    const els = sels.map(q => $(q)).filter(Boolean);
+    const els = (st.sel ? [].concat(st.sel) : []).map(q => $(q)).filter(Boolean);
     if (!els.length) return null;
     let r = null;
     els.forEach(el => { const b = el.getBoundingClientRect(); r = r ? { top: Math.min(r.top, b.top), left: Math.min(r.left, b.left), right: Math.max(r.right, b.right), bottom: Math.max(r.bottom, b.bottom) } : { top: b.top, left: b.left, right: b.right, bottom: b.bottom }; });
     return { els, r };
   };
-  const place = (final) => {
-    if (tourI < 0) return;
-    const vw = document.documentElement.clientWidth, vh = innerHeight, BAR = 96;
-    card.innerHTML = `${st.emoji ? `<div class="tour-emoji">${st.emoji}</div>` : ''}
+  let m = measure();
+  const fixedT = !!(m && m.els[0].closest('#tabbar'));
+  const freeTop = 14, freeBot = vh - BAR - ch - 14;
+  if (m && !fixedT && scroll) {
+    const h = m.r.bottom - m.r.top, free = freeBot - freeTop;
+    const y = h <= free ? freeTop + (free - h) / 2 : freeTop;
+    window.scrollTo({ top: Math.max(0, scrollY + m.r.top - y), left: 0, behavior: 'instant' });
+    document.documentElement.scrollLeft = 0; document.body.scrollLeft = 0;
+    m = measure();
+  }
+  let top = 0, h = 0;
+  if (m) {
+    const pad = 8, r = m.r;
+    top = Math.max(6, r.top - pad);
+    let bottom = Math.min(vh - 6, r.bottom + pad);
+    if (!fixedT) bottom = Math.min(bottom, freeBot + 6);
+    const left = Math.max(6, r.left - pad), right = Math.min(vw - 6, r.right + pad);
+    h = Math.max(24, bottom - top);
+    const round = m.els[0].classList.contains('fab') ? 99 : Math.min(24, h / 2);
+    hole.style.cssText = `opacity:1;transform:translate3d(${left}px,${top}px,0);width:${right - left}px;height:${h}px;border-radius:${round}px`;
+  } else hole.style.cssText = 'opacity:1;transform:translate3d(50vw,50vh,0);width:0;height:0;border-radius:99px';
+  card.classList.toggle('at-mid', !m);
+  const useTop = !!(m && fixedT);
+  card.classList.toggle('at-top', useTop);
+  card.style.top = useTop ? Math.max(10, top - ch - 14) + 'px' : '';
+  return m;
+}
+function tourShow() {
+  const st = TOUR[tourI], t = tourEl(), card = $('.tour-card', t);
+  const tok = ++tourTok; cancelAnimationFrame(tourRaf);
+  if (S.ui.view !== st.tab) { S.ui.view = st.tab; render(); }
+  card.innerHTML = `${st.emoji ? `<div class="tour-emoji">${st.emoji}</div>` : ''}
       <div class="tour-dots">${TOUR.map((_, i) => `<i class="${i === tourI ? 'on' : i < tourI ? 'done' : ''}"></i>`).join('')}</div>
       <h3>${st.t}</h3><p>${st.d}</p>
       <div class="tour-btns">${st.last
         ? '<button class="pill" data-act="tour-skip">Terminer</button><button class="pill pri" data-act="tour-add">Ajouter un livre</button>'
         : `<button class="tour-skip" data-act="tour-skip">Passer</button>${tourI > 0 ? '<button class="pill" data-act="tour-prev">←</button>' : ''}<button class="pill pri" data-act="tour-next">${tourI === 0 ? 'C\'est parti' : 'Suivant'}</button>`}</div>`;
-    const ch = card.offsetHeight || 220;
-    let m = measure();
-    const fixedT = m && m.els[0].closest('#tabbar');
-    // zone libre au-dessus de la carte (carte en bas) ; pour la barre d'onglets, carte en haut
-    const freeTop = 14, freeBot = vh - BAR - ch - 14;
-    if (m && !fixedT) {
-      const h = m.r.bottom - m.r.top, free = freeBot - freeTop;
-      const y = h <= free ? freeTop + (free - h) / 2 : freeTop;
-      window.scrollTo({ top: Math.max(0, scrollY + m.r.top - y), left: 0, behavior: 'instant' });
-      document.documentElement.scrollLeft = 0; document.body.scrollLeft = 0;
-      m = measure();
-    }
-    let top, h;
-    if (m) {
-      const pad = 8, r = m.r, round0 = m.els[0].classList.contains('fab');
-      top = Math.max(6, r.top - pad);
-      let bottom = Math.min(vh - 6, r.bottom + pad);
-      if (!fixedT) bottom = Math.min(bottom, freeBot + 6);   // ne jamais passer sous la carte
-      const left = Math.max(6, r.left - pad), right = Math.min(vw - 6, r.right + pad);
-      h = Math.max(24, bottom - top);
-      hole.style.cssText = `opacity:1;top:${top}px;left:${left}px;width:${right - left}px;height:${h}px;border-radius:${round0 ? 99 : Math.min(24, h / 2)}px`;
-    } else hole.style.cssText = 'opacity:1;top:50%;left:50%;width:0;height:0;border-radius:99px';
-    card.classList.toggle('at-mid', !m);
-    const useTop = !!(m && fixedT);
-    card.classList.toggle('at-top', useTop);
-    card.style.top = useTop ? Math.max(10, top - ch - 14) + 'px' : '';
-    if (final !== false) { card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap'); }
-  };
-  clearTimeout(tourTimer);
-  tourTimer = setTimeout(() => { place(); tourTimer = setTimeout(() => place(false), 450); }, 60);
+  card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap');
+  t.classList.remove('follow');
+  tourSettle().then(() => {
+    if (tok !== tourTok || tourI < 0) return;
+    tourLayout(true);
+    const t0 = performance.now(); let fixes = 0;
+    const loop = () => {
+      if (tok !== tourTok || tourI < 0) return;
+      const age = performance.now() - t0;
+      if (age > 450) t.classList.add('follow');          // plus de transition : le cadre colle à la cible
+      const m = tourLayout(false);
+      // si la cible est sortie de l'écran (barre d'adresse, clavier…), on la recadre
+      if (m && !m.els[0].closest('#tabbar') && fixes < 4 && (m.r.top < 0 || m.r.bottom > innerHeight)) { fixes++; tourLayout(true); }
+      if (age < 2600) tourRaf = requestAnimationFrame(loop);
+    };
+    tourRaf = requestAnimationFrame(loop);
+  });
 }
-let tourTimer = 0;
-addEventListener('resize', () => { if ($('#tour') && tourI >= 0 && document.body.classList.contains('touring')) tourShow(); });
+const tourResize = () => { if (tourI >= 0 && $('#tour')) tourLayout(true); };
+addEventListener('resize', tourResize);
+if (window.visualViewport) visualViewport.addEventListener('resize', tourResize);
 const tourGo = (n) => { tourI = Math.max(0, Math.min(TOUR.length - 1, tourI + n)); tourShow(); };
 ACT.tour = () => { closeAll(); setTimeout(startTour, 350); };
 ACT['tour-next'] = () => (tourI >= TOUR.length - 1 ? endTour() : tourGo(1));
@@ -1714,7 +1745,7 @@ render();
 const launched = handleLaunchParams();
 if (!launched && !localStorage.getItem(TOUR_KEY)) {
   if (HAD_DATA) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* ignore */ } }
-  else setTimeout(startTour, 4900);
+  else setTimeout(startTour, 4700);
 }
 setTimeout(() => syncNow(), 2500);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
