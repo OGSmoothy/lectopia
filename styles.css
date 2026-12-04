@@ -703,3 +703,43 @@ body.touring{overflow:hidden}
 .scan-frame,.scan-tip{pointer-events:none}
 
 .synckey{font-family:ui-monospace,Menlo,monospace;font-size:19px;font-weight:800;letter-spacing:.06em;text-align:center;padding:18px 10px;border-radius:18px;margin:14px 0;background:var(--glass);border:1px dashed var(--pink);word-break:break-all;user-select:all}
+
+/* ═════════ confort & finition ═════════ */
+/* couleurs de l'app */
+:root[data-accent=ocean]{--violet:#3b82f6;--pink:#22d3ee;--amber:#34d399;--grad:linear-gradient(135deg,#3b82f6,#22d3ee);--a1:#3b82f6;--a2:#22d3ee;--a3:#34d399;--tg:59,130,246}
+:root[data-accent=foret]{--violet:#10b981;--pink:#a3e635;--amber:#facc15;--grad:linear-gradient(135deg,#10b981,#a3e635);--a1:#10b981;--a2:#a3e635;--a3:#facc15;--tg:16,185,129}
+:root[data-accent=rose]{--violet:#f472b6;--pink:#fb7185;--amber:#fdba74;--grad:linear-gradient(135deg,#f472b6,#fb7185);--a1:#f472b6;--a2:#fb7185;--a3:#fdba74;--tg:244,114,182}
+:root[data-accent=ocean] .aurora i:nth-child(1){background:#2563eb}:root[data-accent=ocean] .aurora i:nth-child(2){background:#06b6d4}:root[data-accent=ocean] .aurora i:nth-child(3){background:#6366f1}:root[data-accent=ocean] .aurora i:nth-child(4){background:#34d399}
+:root[data-accent=foret] .aurora i:nth-child(1){background:#059669}:root[data-accent=foret] .aurora i:nth-child(2){background:#84cc16}:root[data-accent=foret] .aurora i:nth-child(3){background:#0d9488}:root[data-accent=foret] .aurora i:nth-child(4){background:#eab308}
+:root[data-accent=rose] .aurora i:nth-child(1){background:#ec4899}:root[data-accent=rose] .aurora i:nth-child(2){background:#fb7185}:root[data-accent=rose] .aurora i:nth-child(3){background:#c084fc}:root[data-accent=rose] .aurora i:nth-child(4){background:#fdba74}
+:root:not([data-accent=violet])[data-accent] .pill.pri,:root:not([data-accent=violet])[data-accent] #tabbar .fab{background:linear-gradient(120deg,var(--a1),var(--a2) 70%,var(--a3))}
+:root:not([data-accent=violet])[data-accent] .tint-v{background:linear-gradient(145deg,rgba(var(--tg),.42),rgba(var(--tg),.07));border-color:rgba(var(--tg),.42)}
+:root:not([data-accent=violet])[data-accent] .tint-p{background:linear-gradient(145deg,rgba(var(--tg),.34),rgba(var(--tg),.06));border-color:rgba(var(--tg),.38)}
+:root:not([data-accent=violet])[data-accent] .page-title{background:linear-gradient(100deg,var(--text) 35%,var(--a1) 80%);-webkit-background-clip:text;background-clip:text}
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:2px}
+.sw{display:grid;justify-items:center;gap:6px;padding:10px 4px;border-radius:18px;background:var(--glass);border:1px solid var(--stroke);font-size:11px;font-weight:700;color:var(--muted);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.sw i{width:30px;height:30px;border-radius:50%;display:block}
+.sw.on{border-color:var(--pink);color:var(--text);transform:translateY(-2px)}
+.sw:active{transform:scale(.94)}
+.sw-violet i{background:linear-gradient(135deg,#8b6bff,#ff5fa2)}.sw-ocean i{background:linear-gradient(135deg,#3b82f6,#22d3ee)}.sw-foret i{background:linear-gradient(135deg,#10b981,#a3e635)}.sw-rose i{background:linear-gradient(135deg,#f472b6,#fdba74)}
+/* rythme */
+.dowbars{display:flex;align-items:flex-end;gap:8px;height:84px;margin-top:6px}
+.dowbars>div{flex:1;display:grid;justify-items:center;align-content:end;gap:6px;height:100%}
+.dowbars i{width:100%;border-radius:10px 10px 6px 6px;background:rgba(255,255,255,.18);transform-origin:bottom;animation:growY .9s cubic-bezier(.2,.9,.25,1) both}
+.dowbars .best i{background:var(--grad);box-shadow:0 6px 18px rgba(255,95,162,.35)}
+.dowbars span{font-size:11px;font-weight:800;color:var(--muted)}
+/* citation */
+.quote .qcard{right:38px;font-size:15px;color:var(--muted)}
+.quote{padding-right:72px}
+/* photo de couverture */
+.coverbtn{width:100%;margin:0 0 10px}
+/* mode nuit */
+#night{position:fixed;inset:0;z-index:120;background:#000;display:grid;place-content:center;justify-items:center;gap:18px;text-align:center;color:#8a6a35;padding:24px}
+.nt-title{font-size:15px;font-weight:700;opacity:.7;max-width:80vw}
+.nt-clock{font-size:min(16vw,72px);font-weight:200;letter-spacing:.03em;font-variant-numeric:tabular-nums;color:#a47c3d}
+.nt-hint{font-size:12px;opacity:.45}
+.nt-btns{display:flex;gap:10px;opacity:0;pointer-events:none;transition:opacity .35s}
+#night.ctl .nt-btns{opacity:1;pointer-events:auto}
+#night.ctl .nt-hint{opacity:0}
+.nt-btns .pill{background:#17120a;color:#c9a35c;border:1px solid #3a2d14}
+body.nighting{overflow:hidden}

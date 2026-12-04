@@ -53,7 +53,7 @@ const BLANK = {
 };
 const defaults = () => ({
   v: 2, books: [], log: [], sessions: [], series: {}, chDone: {}, timer: null, created: today(),
-  settings: { goal: 12, dailyGoal: 20, theme: 'auto', name: '', fontScale: 100, contrast: false, lastExport: '', snooze: '' },
+  settings: { goal: 12, dailyGoal: 20, theme: 'auto', name: '', fontScale: 100, contrast: false, accent: 'violet', haptics: true, lastExport: '', snooze: '' },
   ui: { view: 'home', type: 'all', status: 'all', tag: 'all', sort: 'recent', mode: 'grid', year: new Date().getFullYear() },
 });
 function hydrate(raw) {
@@ -276,7 +276,7 @@ function confetti() {
 function applyTheme() {
   const r = document.documentElement;
   r.dataset.theme = S.settings.theme; r.dataset.contrast = S.settings.contrast ? '1' : '0';
-  r.style.setProperty('--zs', String(S.settings.fontScale / 100));
+  r.style.setProperty('--zs', String(S.settings.fontScale / 100)); r.dataset.accent = S.settings.accent || 'violet';
   const m = $('meta[name=theme-color]'); if (m) m.content = S.settings.theme === 'light' ? '#f1f1f8' : '#0b0b14';
 }
 function cover(b, o = {}) {
@@ -556,6 +556,7 @@ function viewStats() {
       <div class="tiles"><div class="tile"><b>${fmtDur(tmin)}</b><span>au total</span></div><div class="tile"><b>${sess.length}</b><span>sessions</span></div><div class="tile"><b>${pph || '–'}</b><span>pages / heure</span></div></div>
       <div class="sub mt">Moyenne : ${fmtDur(Math.round(tmin / sess.length))} par session · tu lis surtout <b style="color:var(--text)">${fav[0]}</b>.</div></section>` : ''}
 
+    ${rhythmCard(read)}
     <section class="glass card span2"><h3>Répartition</h3>
       ${byType.length ? byType.map(([t, n]) => `<div class="hbar"><span>${TYPES[t].emoji} ${TYPES[t].plural}</span><div class="bar"><i style="width:${n / maxT * 100}%"></i></div><b>${n}</b></div>`).join('') : '<p class="sub">Pas encore de données.</p>'}</section>
 
@@ -593,7 +594,7 @@ function updateTimerBar() {
   const s = Math.max(0, Math.floor((Date.now() - t.t0) / 1000));
   if (el.dataset.id !== t.id) {
     el.dataset.id = t.id;
-    el.innerHTML = `<span class="dot"></span><b id="tmClock"></b><span class="tt">${esc(byId(t.id).title)}</span><button class="pill sm pri" data-act="timerstop" data-id="${t.id}">Stop</button>`;
+    el.innerHTML = `<span class="dot"></span><b id="tmClock"></b><span class="tt">${esc(byId(t.id).title)}</span><button class="pill sm" data-act="nightmode" aria-label="Mode nuit">🌙</button><button class="pill sm pri" data-act="timerstop" data-id="${t.id}">Stop</button>`;
   }
   $('#tmClock').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
   el.classList.add('show');
@@ -690,7 +691,7 @@ function detailHTML(b) {
   <textarea class="textarea" placeholder="Mon avis, mes impressions…" data-in="notes" data-id="${b.id}">${esc(b.notes)}</textarea>
 
   <div class="field-l">Citations préférées <span>${b.quotes.length}</span></div>
-  ${b.quotes.map((x, i) => `<div class="quote">${esc(x.t)}<small>${x.p ? 'p. ' + esc(x.p) + ' · ' : ''}${x.d}</small><button data-act="delquote" data-id="${b.id}" data-i="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
+  ${b.quotes.map((x, i) => `<div class="quote">${esc(x.t)}<small>${x.p ? 'p. ' + esc(x.p) + ' · ' : ''}${x.d}</small><button class="qcard" data-act="quotecard" data-id="${b.id}" data-i="${i}" aria-label="Créer une image à partager">🖼</button><button data-act="delquote" data-id="${b.id}" data-i="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
   <div class="prog-row"><input class="input" id="quoteIn" placeholder="Ajouter une citation…" style="flex:1;width:auto;text-align:left"><input class="input" id="quoteP" placeholder="p." inputmode="numeric" style="width:64px"><button class="pill pri sm" data-act="addquote" data-id="${b.id}">＋</button></div>
 
   <div class="form" style="margin-top:6px"><div><div class="field-l">Prix (€)</div><input class="input" inputmode="decimal" placeholder="0" value="${b.price || ''}" data-in="price" data-id="${b.id}"></div>
@@ -878,7 +879,8 @@ function renderAdd() {
     $('#fAdd', body).onclick = () => saveForm(body, null, false, () => closeSheet(A.ov));
     $('#fWish', body).onclick = () => saveForm(body, null, true, () => closeSheet(A.ov));
   } else if (A.tab === 'search') {
-    body.innerHTML = seg + `<label class="search glass" style="margin-bottom:10px">${I.search}<input id="aq" type="search" placeholder="Titre, auteur ou ISBN…" autocomplete="off" enterkeyhint="search" value="${esc(A.q)}"></label><div id="aRes">${resHTML()}</div>`;
+    body.innerHTML = seg + `<label class="search glass" style="margin-bottom:10px">${I.search}<input id="aq" type="search" placeholder="Titre, auteur ou ISBN…" autocomplete="off" enterkeyhint="search" value="${esc(A.q)}"></label><button class="pill coverbtn" data-act="coverphoto">📸 Photographier la couverture</button><input type="file" id="coverFile" accept="image/*" capture="environment" hidden><div id="aRes">${resHTML()}</div>`;
+    $('#coverFile', body).onchange = (e) => coverSearch(e.target.files[0]);
     const inp = $('#aq', body); let t; if (!A.results.length) setTimeout(() => inp.focus(), 350);
     inp.oninput = () => { clearTimeout(t); A.q = inp.value; t = setTimeout(() => runSearch(inp.value), 450); };
     inp.onkeydown = (e) => { if (e.key === 'Enter') { clearTimeout(t); runSearch(inp.value); inp.blur(); } };
@@ -1147,6 +1149,9 @@ function openSettings() {
     <div class="field-l">Taille du texte</div>
     <div class="seg full">${[[100, 'Normal'], [112, 'Grand'], [125, 'Très grand']].map(([k, l]) => `<button class="${st.fontScale === k ? 'on' : ''}" data-act="fontscale" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="switch mt ${st.contrast ? 'on' : ''}" data-act="contrast"><span>Contraste renforcé</span><i></i></div>
+    <div class="switch mt ${st.haptics !== false ? 'on' : ''}" data-act="haptics"><span>Vibrations légères</span><i></i></div>
+    <div class="field-l">Couleur de l'app</div>
+    <div class="swatches">${[['violet', 'Violet'], ['ocean', 'Océan'], ['foret', 'Forêt'], ['rose', 'Rose poudré']].map(([k, l]) => `<button class="sw sw-${k} ${(st.accent || 'violet') === k ? 'on' : ''}" data-act="accent" data-v="${k}" aria-label="${l}"><i></i><span>${l}</span></button>`).join('')}</div>
     <div class="field-l">Aide</div>
     <button class="pill" data-act="tour">🎓 Revoir le tutoriel</button>
     ${!standalone ? `<div class="field-l">Installer l'app</div>${installEvt ? '<button class="pill pri" data-act="install">📲 Installer Lectopia</button>' : `<p class="sub" style="line-height:1.5">${ios ? 'Dans Safari : bouton Partager <b>⬆︎</b> puis « Sur l\'écran d\'accueil ».' : 'Dans Chrome : menu <b>⋮</b> puis « Installer l\'application » (ou « Ajouter à l\'écran d\'accueil »).'}</p>`}` : ''}
@@ -1287,7 +1292,7 @@ document.addEventListener('contextmenu', (e) => { if (e.target.closest('#libList
 document.addEventListener('click', (e) => {
   if (lpFired) { lpFired = false; e.stopPropagation(); e.preventDefault(); return; }
   const el = e.target.closest('[data-act]'); if (!el) return;
-  const f = ACT[el.dataset.act]; if (f) { e.stopPropagation(); f(el, e); }
+  const f = ACT[el.dataset.act]; if (f) { if (S.settings.haptics !== false && !/^(close|tour)/.test(el.dataset.act)) vibrate(7); e.stopPropagation(); f(el, e); }
 }, true);
 document.addEventListener('input', (e) => {
   const el = e.target; const k = el.dataset && el.dataset.in; if (!k) return;
@@ -1491,6 +1496,118 @@ function syncCard() {
     <div class="actions" style="margin-top:0"><button class="pill pri" data-act="sy-on">☁️ Activer la synchro</button><button class="pill" data-act="sy-join">J'ai déjà une clé</button></div>`}`;
 }
 
+
+/* ───────────────────────── confort & finition ───────────────────────── */
+function rhythmCard(read) {
+  const dow = Array(7).fill(0); S.log.forEach((l) => { const d = new Date(l.d + 'T12:00:00'); if (!isNaN(d)) dow[(d.getDay() + 6) % 7] += l.p; });
+  const tot = dow.reduce((x, y) => x + y, 0); if (!tot && !S.sessions.length) return '';
+  const names = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'], mx = Math.max(...dow, 1);
+  const best = dow.indexOf(Math.max(...dow));
+  const yr = new Date().getFullYear(), cur = read.filter((b) => (b.finishedAt || '').startsWith(String(yr))).length, prev = read.filter((b) => (b.finishedAt || '').startsWith(String(yr - 1))).length;
+  const hrs = S.sessions.reduce((x, s) => x + (s.min || 0), 0) / 60;
+  const part = [0, 0, 0, 0]; S.sessions.forEach((s) => { const h = s.h; part[h >= 5 && h < 12 ? 0 : h >= 12 && h < 18 ? 1 : h >= 18 && h < 23 ? 2 : 3] += s.min || 0; });
+  const pn = ['le matin', 'l\'après-midi', 'le soir', 'la nuit'], bp = part.indexOf(Math.max(...part));
+  return `<section class="glass card span2 tint-b"><h3>📈 Ton rythme</h3>
+    <div class="dowbars">${dow.map((v, i) => `<div class="${i === best && tot ? 'best' : ''}"><i style="height:${Math.max(6, Math.round(v / mx * 56))}px"></i><span>${names[i][0].toUpperCase()}</span></div>`).join('')}</div>
+    <div class="sub mt">${tot ? `Ton jour de lecture préféré : <b style="color:var(--text)">${names[best]}</b>.` : ''}${Math.max(...part) ? ` Tu lis surtout <b style="color:var(--text)">${pn[bp]}</b>.` : ''}</div>
+    <div class="sub">${hrs >= .1 ? `⏱ ${hrs.toFixed(1).replace('.0', '')} h de lecture chronométrée. ` : ''}${yr} : <b style="color:var(--text)">${cur}</b> livre${cur > 1 ? 's' : ''} lu${cur > 1 ? 's' : ''}${prev ? ` (${yr - 1} : ${prev})` : ''}.</div></section>`;
+}
+
+/* carte de citation à partager */
+function wrapText(x, text, maxW) {
+  const words = text.split(/\s+/), lines = []; let l = '';
+  words.forEach((w) => { const t = l ? l + ' ' + w : w; if (x.measureText(t).width > maxW && l) { lines.push(l); l = w; } else l = t; });
+  if (l) lines.push(l); return lines;
+}
+async function quoteCard(b, qt) {
+  const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#1b1747'); g.addColorStop(1, '#0c1022'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const blob = (cx, cy, r, c) => { const rg = x.createRadialGradient(cx, cy, 0, cx, cy, r); rg.addColorStop(0, c); rg.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = rg; x.fillRect(0, 0, W, H); };
+  blob(120, 140, 640, 'rgba(139,107,255,.6)'); blob(980, 1180, 680, 'rgba(255,95,162,.42)'); blob(930, 240, 420, 'rgba(255,181,71,.28)');
+  x.fillStyle = 'rgba(255,255,255,.07)'; x.beginPath(); x.roundRect(70, 140, 940, 1010, 60); x.fill(); x.strokeStyle = 'rgba(255,255,255,.24)'; x.lineWidth = 2; x.stroke();
+  const qg = x.createLinearGradient(110, 160, 330, 380); qg.addColorStop(0, '#8b6bff'); qg.addColorStop(1, '#ff5fa2'); x.fillStyle = qg; x.font = '700 260px Georgia, serif'; x.fillText('“', 110, 380);
+  let size = 62, lines; x.fillStyle = '#fff';
+  do { x.font = `italic 700 ${size}px system-ui, -apple-system, Segoe UI, sans-serif`; lines = wrapText(x, qt.t, 800); size -= 3; } while (lines.length * size * 1.42 > 620 && size > 26);
+  const lh = size * 1.42 + 4; let y = 440; lines.forEach((ln) => { x.fillText(ln, 140, y); y += lh; });
+  x.font = '600 36px system-ui, sans-serif'; x.fillStyle = '#ffc766'; x.fillText('— ' + b.title.slice(0, 40), 140, 1060); x.fillStyle = 'rgba(255,255,255,.7)'; x.font = '500 32px system-ui, sans-serif'; x.fillText((b.author || '') + (qt.p ? ` · p. ${qt.p}` : ''), 140, 1108);
+  try { const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'icons/logo-mark.png'; }); x.drawImage(im, 70, 1210, 84, 84); } catch (e) { /* ignore */ }
+  const wg = x.createLinearGradient(170, 0, 420, 0); wg.addColorStop(0, '#b79cff'); wg.addColorStop(1, '#ff8ec1'); x.fillStyle = wg; x.font = '900 52px system-ui, sans-serif'; x.fillText('Lectopia', 174, 1268);
+  return new Promise((res) => cv.toBlob(res, 'image/png'));
+}
+ACT.quotecard = async (el) => {
+  const b = byId(el.dataset.id), qt = b && b.quotes[+el.dataset.i]; if (!qt) return; toast('Création de l\'image…');
+  const blob = await quoteCard(b, qt); const file = new File([blob], 'citation-lectopia.png', { type: 'image/png' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: b.title }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  downloadBlob('citation-lectopia.png', blob); toast('Image enregistrée ✓');
+};
+
+/* mode lecture nocturne */
+let wake = null;
+function ntTick() {
+  const c = $('#ntClock'); if (!c) return; if (!S.timer) { nightOff(); return; }
+  const s = Math.max(0, Math.floor((Date.now() - S.timer.t0) / 1000)); c.textContent = `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+setInterval(ntTick, 1000);
+async function nightOn() {
+  if (!S.timer) return; const b = byId(S.timer.id); if (!b) return; let n = $('#night');
+  if (!n) { n = document.createElement('div'); n.id = 'night'; document.body.appendChild(n); }
+  n.innerHTML = `<div class="nt-title">${esc(b.title)}</div><div class="nt-clock" id="ntClock"></div><div class="nt-hint">Touche l'écran pour afficher les boutons</div>
+    <div class="nt-btns"><button class="pill" data-act="nightoff">Quitter</button><button class="pill" data-act="nightstop">Terminer la session</button></div>`;
+  n.onclick = (e) => { if (!e.target.closest('button')) n.classList.toggle('ctl'); };
+  document.body.classList.add('nighting'); ntTick();
+  try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* non supporté */ }
+}
+function nightOff() { const n = $('#night'); if (n) n.remove(); document.body.classList.remove('nighting'); try { wake && wake.release(); } catch (e) { /* ignore */ } wake = null; }
+Object.assign(ACT, {
+  nightmode: nightOn, nightoff: nightOff, nightstop: () => { nightOff(); timerStop(); },
+  haptics: (el) => { S.settings.haptics = S.settings.haptics === false; save(); el.classList.toggle('on', S.settings.haptics); if (S.settings.haptics) vibrate(15); },
+  accent: (el) => { S.settings.accent = el.dataset.v; save(); applyTheme(); $$('.swatches .sw').forEach((s) => s.classList.toggle('on', s === el)); },
+  coverphoto: () => { const f = $('#coverFile'); if (f) f.click(); },
+});
+
+/* recherche par photo de couverture (OCR gratuit, dans le navigateur) */
+let tessP;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve();
+  return tessP ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload = res; s.onerror = () => { tessP = null; rej(new Error('ocr')); }; document.head.appendChild(s); });
+}
+async function loadImageCanvas(file, max = 1600) {
+  const bmp = await createImageBitmap(file); const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); return cv;
+}
+function coverQuery(data) {
+  const lines = (data.lines || []).map((l) => ({ t: (l.text || '').replace(/[^\p{L}\p{N}'’\-:!? ]/gu, ' ').replace(/\s+/g, ' ').trim(), h: l.bbox ? l.bbox.y1 - l.bbox.y0 : 0, c: l.confidence || 0 }))
+    .filter((l) => l.t.length >= 3 && /\p{L}{3}/u.test(l.t) && l.c > 45);
+  lines.sort((x, y) => y.h * Math.min(1, y.t.length / 8) - x.h * Math.min(1, x.t.length / 8));
+  return lines.slice(0, 3).map((l) => l.t).join(' ').trim() || String(data.text || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+async function coverSearch(file) {
+  if (!file) return; const res = $('#aRes'); const say = (h) => { if (res) res.innerHTML = h; };
+  say('<div class="empty" style="padding:24px"><div class="spin" style="margin:0 auto 10px"></div><p>Lecture de la couverture…</p></div>');
+  try {
+    const cv = await loadImageCanvas(file);
+    if ('BarcodeDetector' in window) { try { const r = await new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a'] }).detect(cv); const c = r[0] && String(r[0].rawValue).replace(/\D/g, ''); if (c && isIsbn(c)) { A.q = c; const i = $('#aq'); if (i) i.value = c; runSearch(c); return; } } catch (e) { /* ignore */ } }
+    await loadTesseract();
+    const w = await Tesseract.createWorker('fra+eng');
+    const pre = document.createElement('canvas'); pre.width = cv.width; pre.height = cv.height; const px = pre.getContext('2d'); px.filter = 'grayscale(1) contrast(1.35)'; px.drawImage(cv, 0, 0);
+    const { data } = await w.recognize(pre); try { await w.terminate(); } catch (e) { /* ignore */ }
+    const query = coverQuery(data);
+    if (!query) { say('<div class="empty" style="padding:20px"><div class="em">🔎</div><p>Je n\'ai pas pu lire le titre. Rapproche-toi, évite les reflets, ou tape-le ci-dessus.</p></div>'); return; }
+    A.q = query; const i = $('#aq'); if (i) i.value = query; toast('Texte lu : ' + query.slice(0, 40)); runSearch(query);
+  } catch (e) { say('<div class="empty" style="padding:20px"><div class="em">📵</div><p>La lecture de photo a besoin d\'une connexion la première fois. Tape le titre ci-dessus.</p></div>'); }
+}
+
+/* raccourcis d'écran d'accueil et partage vers Lectopia */
+function handleLaunchParams() {
+  const p = new URLSearchParams(location.search); if (![...p.keys()].length) return false;
+  const tab = p.get('tab'), act = p.get('action'), shared = [p.get('title'), p.get('text'), p.get('url')].filter(Boolean).join(' ').replace(/https?:\/\/\S+/g, '').trim();
+  history.replaceState(null, '', location.pathname);
+  if (['home', 'lib', 'wish', 'stats'].includes(tab)) { S.ui.view = tab; render(); }
+  if (act === 'scan') { setTimeout(() => openAdd('scan'), 400); return true; }
+  if (shared) { setTimeout(() => { openAdd('search'); A.q = shared; const i = $('#aq'); if (i) i.value = shared; runSearch(shared); }, 400); return true; }
+  return !!tab;
+}
+
 /* ───────────────────────── tutoriel guidé ───────────────────────── */
 const TOUR_KEY = 'lectopia.tour';
 const TOUR = [
@@ -1564,7 +1681,8 @@ addEventListener('resize', () => { if (tourI >= 0) tourShow(); });
 /* ───────────────────────── démarrage ───────────────────────── */
 snapshot(); keepStorage();
 render();
-if (!localStorage.getItem(TOUR_KEY)) {
+const launched = handleLaunchParams();
+if (!launched && !localStorage.getItem(TOUR_KEY)) {
   if (HAD_DATA) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* ignore */ } }
   else setTimeout(startTour, 3800);
 }
