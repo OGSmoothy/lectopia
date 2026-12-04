@@ -582,7 +582,7 @@ function updateSelBar() {
   const el = $('#selbar'); document.body.classList.toggle('selecting', !!sel);
   if (!sel) { el.classList.remove('show'); el.innerHTML = ''; return; }
   const n = sel.size, dis = n ? '' : 'disabled';
-  el.innerHTML = `<b>${n}</b><button data-act="bk-status" ${dis}>Statut</button><button data-act="bk-tag" ${dis}>Étagère</button><button data-act="bk-series" ${dis}>Série</button><button data-act="bk-type" ${dis}>Type</button><button data-act="bk-del" ${dis}>🗑</button><button data-act="bk-cancel" aria-label="Annuler">✕</button>`;
+  el.innerHTML = `<b data-act="bk-all" aria-label="Tout sélectionner">${n}</b><button data-act="bk-status" ${dis}>Statut</button><button data-act="bk-tag" ${dis}>Étagère</button><button data-act="bk-series" ${dis}>Série</button><button data-act="bk-type" ${dis}>Type</button><button data-act="bk-del" ${dis}>🗑</button><button data-act="bk-cancel" aria-label="Annuler">✕</button>`;
   el.classList.add('show');
 }
 function toggleSel(id) {
@@ -656,6 +656,39 @@ function askText(title, value, cb, { type = 'text', chips = [] } = {}) {
   const ok = () => { cb(inp.value.trim()); closeSheet(ov); };
   $('#askOk', ov).onclick = ok; inp.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
   $$('[data-fill]', ov).forEach((b) => { b.onclick = () => { inp.value = b.dataset.fill; inp.focus(); }; });
+}
+/* — affecter plusieurs livres à une ou plusieurs étagères d'un coup — */
+function shelfPicker() {
+  const books = bulkBooks(); if (!books.length) return;
+  const names = [...new Set([...allTags(), ...PRESET_TAGS])];
+  const st = {}; // tag → { n: nb de livres qui l'ont, to: 'all' | 'none' | 'keep' }
+  const add = (t, extra) => { const n = books.filter((b) => b.tags.includes(t)).length; st[t] = { n, to: extra ? 'all' : 'keep' }; };
+  names.forEach((t) => add(t, false));
+  const state = (t) => { const x = st[t]; return x.to === 'all' ? 'all' : x.to === 'none' ? 'none' : x.n === books.length ? 'all' : x.n ? 'some' : 'none'; };
+  const rows = () => Object.keys(st).map((t) => { const k = state(t), x = st[t]; const sub = x.to === 'all' && x.n < books.length ? `+${books.length - x.n}` : x.to === 'none' && x.n ? `−${x.n}` : x.n ? `${x.n}/${books.length}` : '';
+    return `<button class="shrow ${k}" data-t="${esc(t)}"><i>${k === 'all' ? '✓' : k === 'some' ? '–' : ''}</i><span>${esc(t)}</span><small>${sub}</small></button>`; }).join('');
+  const ov = openSheet(`Étagères · ${books.length} livre${books.length > 1 ? 's' : ''}`, `<p class="sub mb">Touche une étagère pour y ajouter les livres sélectionnés, touche-la encore pour les en retirer.</p>
+    <div class="shpick" id="shList">${rows()}</div>
+    <div class="prog-row mt"><input class="input" id="shNew" placeholder="Nouvelle étagère…" autocomplete="off" style="flex:1;width:auto;text-align:left"><button class="pill sm" id="shAdd">＋</button></div>
+    <div class="actions"><button class="pill pri" id="shOk">Appliquer</button></div>`);
+  const paint = () => { $('#shList', ov).innerHTML = rows(); };
+  $('#shList', ov).onclick = (e) => {
+    const r = e.target.closest('.shrow'); if (!r) return; const t = r.dataset.t, x = st[t], k = state(t); vibrate(8);
+    if (k === 'all') x.to = 'none'; else if (k === 'none') x.to = 'all'; else x.to = 'all';   // partiel → tous ; puis retiré au clic suivant
+    paint();
+  };
+  const addNew = () => { const inp = $('#shNew', ov); const v = inp.value.trim().slice(0, 30); if (!v) return; const ex = Object.keys(st).find((t) => norm(t) === norm(v)); if (ex) st[ex].to = 'all'; else add(v, true); inp.value = ''; paint(); };
+  $('#shAdd', ov).onclick = addNew; $('#shNew', ov).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addNew(); } };
+  $('#shOk', ov).onclick = () => {
+    addNew(); let added = 0, removed = 0;
+    Object.entries(st).forEach(([t, x]) => {
+      if (x.to === 'all') books.forEach((b) => { if (!b.tags.includes(t)) { b.tags.push(t); added++; } });
+      else if (x.to === 'none') books.forEach((b) => { const i = b.tags.indexOf(t); if (i >= 0) { b.tags.splice(i, 1); removed++; } });
+    });
+    if (!added && !removed) { closeSheet(ov); return; }
+    save(); closeSheet(ov); exitSel(); render();
+    toast(`${added ? `${added} ajout${added > 1 ? 's' : ''}` : ''}${added && removed ? ' · ' : ''}${removed ? `${removed} retrait${removed > 1 ? 's' : ''}` : ''} ✓`);
+  };
 }
 function confirmSheet(title, text, label, cb, cls = 'danger', cancel = 'Annuler') {
   const ov = openSheet(title, `<p class="sub" style="font-size:15px;line-height:1.5">${text}</p><div class="actions"><button class="pill ${cls}" id="cfOk">${label}</button><button class="pill" data-act="close">${cancel}</button></div>`);
@@ -1576,7 +1609,8 @@ const ACT = {
   'bk-status-set': (el) => { bulkBooks().forEach((b) => setStatus(b, el.dataset.v, true)); toast('Statut mis à jour ✓'); closeSheet(el.closest('.overlay')); exitSel(); render(); },
   'bk-type': () => { openSheet('Changer le type', `<div class="actions" style="margin-top:0">${Object.entries(TYPES).map(([k, v]) => `<button class="pill" data-act="bk-type-set" data-v="${k}">${v.emoji} ${v.label}</button>`).join('')}</div>`); },
   'bk-type-set': (el) => { bulkBooks().forEach((b) => { b.type = el.dataset.v; }); save(); toast('Type mis à jour ✓'); closeSheet(el.closest('.overlay')); exitSel(); render(); },
-  'bk-tag': () => askText('Ajouter à une étagère', '', (v) => { if (!v) return; bulkBooks().forEach((b) => { if (!b.tags.includes(v)) b.tags.push(v); }); save(); toast(`Ajouté à « ${v} » ✓`); exitSel(); render(); }, { chips: [...new Set([...PRESET_TAGS, ...allTags()])].slice(0, 8) }),
+  'bk-all': () => { if (!sel) return; const ids = $$('#libList [data-id]').map((e) => e.dataset.id); const all = ids.length && ids.every((id) => sel.has(id)); ids.forEach((id) => (all ? sel.delete(id) : sel.add(id))); const l = $('#libList'); if (l) l.innerHTML = libList(); updateSelBar(); vibrate(10); },
+  'bk-tag': () => shelfPicker(),
   'bk-series': () => askText('Nom de la série', '', (v) => { if (!v) return; bulkBooks().forEach((b) => { b.series = v; }); save(); toast('Série mise à jour ✓'); exitSel(); render(); }),
   missing: (el) => {
     const s = el.dataset.s, n = el.dataset.n; const ref = S.books.find((b) => b.series === s);

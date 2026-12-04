@@ -784,3 +784,13 @@ body.touring{overflow:hidden}
 #night.ctl .nt-hint{opacity:0}
 .nt-btns .pill{background:#17120a;color:#c9a35c;border:1px solid #3a2d14}
 body.nighting{overflow:hidden}
+
+/* sélection d'étagères en lot */
+.shpick{display:grid;gap:8px;max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch}
+.shrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--glass-2);border:1.5px solid var(--stroke);text-align:left;font-weight:700;font-size:15px;color:var(--text)}
+.shrow i{width:24px;height:24px;border-radius:8px;border:2px solid var(--muted);display:grid;place-items:center;font-style:normal;font-size:14px;color:#fff;flex:none}
+.shrow span{flex:1}.shrow small{color:var(--muted);font-weight:700}
+.shrow.all{border-color:transparent;background:linear-gradient(var(--glass-2),var(--glass-2)) padding-box,var(--grad) border-box}
+.shrow.all i{background:var(--grad);border-color:transparent}
+.shrow.some i{background:var(--muted);border-color:transparent}
+#selbar b[data-act]{cursor:pointer}
