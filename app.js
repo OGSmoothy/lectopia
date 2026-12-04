@@ -665,7 +665,7 @@ function book3dHTML(b) {
     <div class="b3d-stage" aria-label="Livre en 3D : glisse pour le faire tourner">
       <div class="b3d-shadow"></div>
       <div class="b3d-book">
-        <div class="b3d-f b3d-front">${cover(b, { tick: false })}<div class="b3d-glare"><i></i><u></u></div></div>
+        <div class="b3d-f b3d-front">${cover(b, { tick: false })}</div>
         <div class="b3d-f b3d-back"><b>${esc(b.title)}</b><span>${esc(b.author || '')}</span>${b.pages ? `<em>${b.pages} pages</em>` : ''}${b.isbn ? `<em>ISBN ${esc(b.isbn)}</em>` : ''}<s>Lectopia</s></div>
         <div class="b3d-f b3d-spine"><span>${esc(b.title)}</span></div>
         <div class="b3d-f b3d-pages"></div><div class="b3d-f b3d-top"></div><div class="b3d-f b3d-bot"></div>
@@ -678,7 +678,7 @@ function initBook3d(root) {
   const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
   $$('.b3d-stage', root).forEach((st) => {
     if (st._b3d) return;
-    const bk = $('.b3d-book', st), gl = $('.b3d-glare i', st), hl = $('.b3d-glare u', st), sh = $('.b3d-shadow', st);
+    const bk = $('.b3d-book', st), sh = $('.b3d-shadow', st);
     let rx = -8, ry = 26, tx = -8, ty = 26, vx = 0, vy = 0, drag = false, lx = 0, ly = 0, lastIn = 0, moved = 0, lastTap = 0;
     let gyro = false, b0 = null, g0 = null, ori = null, seen = false;
     const api = st._b3d = {
@@ -731,9 +731,6 @@ function initBook3d(root) {
       rx += (tx - rx) * .16; ry += (ty - ry) * .16;
       bk.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
       const a = ((ry % 360) + 360) % 360, front = a < 90 || a > 270;
-      gl.style.transform = `translate3d(${(-ry % 360 * .9).toFixed(1)}px,${(rx * 3).toFixed(1)}px,0)`;
-      hl.style.opacity = front ? Math.min(.55, .12 + Math.abs(Math.sin(ry * Math.PI / 180)) * .5 + Math.abs(rx) / 160).toFixed(2) : 0;
-      hl.style.transform = `translate3d(${(ry * -.6 % 200).toFixed(1)}px,${(rx * -2).toFixed(1)}px,0)`;
       sh.style.transform = `translate3d(${(Math.sin(ry * Math.PI / 180) * 26).toFixed(1)}px,0,0) scaleX(${(1 - Math.abs(Math.sin(ry * Math.PI / 180)) * .35).toFixed(3)})`;
       requestAnimationFrame(loop);
     })(performance.now());
