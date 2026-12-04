@@ -383,8 +383,8 @@ function viewHome() {
   const nextBadge = badgeDefs().find((b) => !b.ok);
 
   return `
-  <div class="top"><div class="logo">${I.logo}<b>Lectopia</b></div><button class="icon-btn" data-act="settings" aria-label="Réglages">${I.gear}</button></div>
-  <div class="hello"><h1>${hi}${S.settings.name ? ', ' + esc(S.settings.name) : ''} 👋</h1><p>${date}</p></div>
+  <div class="top"><div class="logo"><img class="mark" src="icons/logo-mark.png" alt="" width="40" height="40"><b>Lectopia</b></div><button class="icon-btn" data-act="settings" aria-label="Réglages">${I.gear}</button></div>
+  <div class="hello hero"><h1>${hi}${S.settings.name ? ', ' + esc(S.settings.name) : ''} 👋</h1><p>${date}</p></div>
   ${banners()}
   <div class="bento">
     <section class="glass card span2 tint-v"><h3>📖 En cours ${reading.length > 1 ? `<span class="muted">${reading.length} livres</span>` : ''}</h3>${readingCards}</section>
@@ -418,7 +418,7 @@ function viewHome() {
     ${toread.length && reading.length ? `<section class="glass card span2"><h3>À lire ensuite <a data-act="goto" data-tab="lib" data-status="toread">Tout voir</a></h3>
       <div class="hscroll">${toread.slice(0, 10).map((b) => `<div class="mini" data-act="open" data-id="${b.id}">${cover(b)}<p>${esc(b.title)}</p></div>`).join('')}</div></section>` : ''}
 
-    ${!o.length ? '<section class="glass card span2 empty" style="padding:30px 20px"><div class="em">📚</div><h3 style="text-transform:none;letter-spacing:0;display:block;font-size:18px">Ta bibliothèque est vide</h3><p>Scanne le code-barres d\'un livre ou cherche-le par titre.</p><button class="pill pri" data-act="add">Ajouter mon premier livre</button></section>' : ''}
+    ${!o.length ? '<section class="glass card span2 empty" style="padding:30px 20px"><img class="em-img" src="icons/empty-shelf.webp" alt="" width="260" height="216"><h3 style="text-transform:none;letter-spacing:0;display:block;font-size:18px">Ta bibliothèque est vide</h3><p>Scanne le code-barres d\'un livre ou cherche-le par titre.</p><button class="pill pri" data-act="add">Ajouter mon premier livre</button></section>' : ''}
   </div>`;
 }
 
@@ -462,7 +462,7 @@ function libList() {
   if (mode === 'series') return seriesView(list);
   if (!list.length) return owned().length
     ? '<div class="empty"><div class="em">🔎</div><h3>Aucun résultat</h3><p>Essaie un autre filtre ou une autre recherche.</p></div>'
-    : '<div class="empty"><div class="em">📚</div><h3>C\'est tout vide ici</h3><p>Ajoute tes livres en les scannant ou en les cherchant par titre.</p><button class="pill pri" data-act="add">Ajouter un livre</button></div>';
+    : '<div class="empty"><img class="em-img" src="icons/empty-shelf.webp" alt="" width="260" height="216"><h3>C\'est tout vide ici</h3><p>Ajoute tes livres en les scannant ou en les cherchant par titre.</p><button class="pill pri" data-act="add">Ajouter un livre</button></div>';
   if (mode === 'shelf') return `<div class="shelf">${list.map((b) => {
     const p = b.pages || (b.type === 'manga' ? 190 : 300);
     const h = 118 + Math.round(clamp(p, 80, 800) / 800 * 74), w = 20 + Math.round(clamp(p, 60, 700) / 700 * 24);
@@ -510,7 +510,7 @@ function viewWish() {
     <div class="row glass t-${b.type}" style="animation-delay:${Math.min(i, 12) * 25}ms"><div data-act="open" data-id="${b.id}" style="width:52px;flex:none">${cover(b)}</div>
       <div class="tx" data-act="open" data-id="${b.id}"><b>${esc(b.title)}</b><span>${esc(b.author || '—')}</span><span class="badge t-${b.type}">${TYPES[b.type].label}</span>${b.price ? `<span class="badge a">${money(b.price)}</span>` : ''}</div>
       <div style="display:flex;flex-direction:column;gap:6px"><button class="pill sm pri" data-act="bought" data-id="${b.id}">Acheté ✓</button><button class="pill sm danger" data-act="del" data-id="${b.id}">Retirer</button></div></div>`).join('')}</div>`
-    : '<div class="empty"><div class="em">🎁</div><h3>Wishlist vide</h3><p>Repère un livre en librairie, scanne-le : tu sauras tout de suite si tu l\'as déjà.</p><button class="pill pri" data-act="add">Chercher un livre</button></div>'}`;
+    : '<div class="empty"><img class="em-img" src="icons/empty-shelf.webp" alt="" width="260" height="216"><h3>Wishlist vide</h3><p>Repère un livre en librairie, scanne-le : tu sauras tout de suite si tu l\'as déjà.</p><button class="pill pri" data-act="add">Chercher un livre</button></div>'}`;
 }
 
 function viewStats() {

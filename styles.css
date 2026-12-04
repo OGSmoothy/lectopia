@@ -626,3 +626,23 @@ body.selecting #timerbar{bottom:calc(var(--sab) + 88px)}
 .row .tx .badge{display:inline-block;margin-top:5px;white-space:nowrap}
 .row .tx>div{display:flex;flex-wrap:wrap;align-items:center;gap:0 2px}
 .tint-g .ring .t,.tint-b .ring .t{stroke:rgba(255,255,255,.2)}
+
+/* ═════════ v3.1 : assets Gemini ═════════ */
+.logo .mark{width:40px;height:40px;border-radius:12px;box-shadow:0 6px 20px rgba(139,107,255,.45),0 0 0 1px rgba(255,255,255,.12);animation:bob 4s ease-in-out infinite}
+.logo{gap:10px}
+.hero{position:relative;display:block;margin:2px -16px 16px;padding:22px 16px 20px;overflow:hidden;border-radius:26px;isolation:isolate}
+.hero h1,.hero p{display:block}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:url(icons/banner.webp) center/cover;opacity:0;
+  -webkit-mask-image:linear-gradient(#000 50%,transparent);mask-image:linear-gradient(#000 50%,transparent);animation:heroPan 22s ease-in-out infinite alternate}
+:root[data-theme="dark"] .hero::before{opacity:.85}
+@media (prefers-color-scheme:dark){:root[data-theme="auto"] .hero::before{opacity:.85}}
+:root[data-theme="dark"] .hero h1,:root[data-theme="dark"] .hero p{text-shadow:0 2px 18px rgba(10,8,30,.8)}
+@keyframes heroPan{from{transform:scale(1.08) translateX(-2%)}to{transform:scale(1.18) translateX(2%)}}
+.em-img{width:min(260px,70%);height:auto;border-radius:30px;display:block;margin:0 auto 6px;animation:bob 4.2s ease-in-out infinite;box-shadow:0 14px 34px rgba(124,92,255,.3)}
+:root[data-theme="dark"] .em-img{box-shadow:none;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent);mask-image:radial-gradient(closest-side,#000 62%,transparent)}
+@media (prefers-color-scheme:dark){:root[data-theme="auto"] .em-img{box-shadow:none;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent);mask-image:radial-gradient(closest-side,#000 62%,transparent)}}
+#splash{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:#0c0b1d;transition:opacity .6s .15s,visibility .6s .15s}
+#splash.off{opacity:0;visibility:hidden}
+#splash img{width:150px;height:150px;border-radius:36px;box-shadow:0 20px 60px rgba(139,107,255,.55);animation:splashIn .9s cubic-bezier(.2,1.2,.3,1) both}
+@keyframes splashIn{from{opacity:0;transform:scale(.6) rotate(-8deg)}}
+@media (prefers-reduced-motion:reduce){.hero::before,.em-img,.logo .mark{animation:none}}
