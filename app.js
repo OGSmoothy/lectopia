@@ -98,7 +98,7 @@ const owned = () => S.books.filter((b) => !b.wishlist);
 const wishes = () => S.books.filter((b) => b.wishlist);
 
 function newBook(o) { return Object.assign({}, BLANK, { id: uid(), addedAt: today(), quotes: [], tags: [] }, o); }
-function addBook(o) { const b = newBook(o); S.books.unshift(b); keepStorage(); save(); if (!b.cover && typeof queueCover === 'function') queueCover(b); return b; }
+function addBook(o) { const b = newBook(o); S.books.unshift(b); keepStorage(); save(); if (!b.cover && typeof queueCover === 'function') queueCover(b); if (typeof queueMeta === 'function') queueMeta(b); return b; }
 function logPages(id, p) { S.log.push({ d: today(), id, p: Math.max(0, p | 0) }); }
 
 function removeBooks(ids) {
@@ -147,11 +147,15 @@ function parseSeries(title) {
 }
 function guessType(c) {
   const t = `${c.cats || ''} ${c.title || ''} ${c.publisher || ''}`;
-  if (/manga|glénat manga|glenat manga|\bkana\b|ki-oon|kurokawa|\bpika\b|kazé|kaze|shueisha|kodansha|shonen|shōnen|seinen|tonkam|meian|nobi nobi|doki-doki|akata|ototo|taifu|mangetsu|shogakukan/i.test(t)) return 'manga';
-  if (/comics|graphic novel|bande dessin|\bbd\b|delcourt|dargaud|dupuis|lombard|casterman|urban comics|marvel|dc comics/i.test(t)) return 'bd';
-  if (/fiction|roman|novel|fantasy|thriller|policier|science-fiction/i.test(t)) return 'roman';
+  if (/manga|glénat manga|glenat manga|\bkana\b|ki-oon|kurokawa|\bpika\b|kazé|kaze|shueisha|kodansha|shonen|shōnen|seinen|shojo|shōjo|tonkam|meian|nobi nobi|doki-doki|akata|ototo|taifu|mangetsu|shogakukan|delcourt\/tonkam|soleil manga|crunchyroll|noeve grafx|vega|isan manga|panini manga|light novel|webtoon/i.test(t)) return /light novel/i.test(t) ? 'roman' : 'manga';
+  if (/traduit du japonais|traduction du japonais|trad\. du japonais|translated from japanese/i.test(t) && !/roman|nouvelle|novel|essai/i.test(t)) return 'manga';
+  if (/comics|graphic novel|roman graphique|bande dessin|bandes dessin|\bbd\b|delcourt|dargaud|dupuis|lombard|casterman|urban comics|marvel|dc comics|glénat bd|fluide glacial|vents d'ouest|futuropolis|soleil productions|bamboo|jungle|image comics|dark horse/i.test(t)) return 'bd';
+  if (/fiction|roman|novel|fantasy|thriller|policier|science-fiction|nouvelles|contes/i.test(t)) return 'roman';
   return 'livre';
 }
+// genres lisibles déduits des sujets / catégories
+const GENRES = [[/fantasy|fantastique/i, 'Fantasy'], [/science[- ]fiction|\bsf\b|dystopi/i, 'Science-fiction'], [/thriller|suspense/i, 'Thriller'], [/policier|polar|crime|detective|enqu[êe]te/i, 'Policier'], [/romance|sentimental|love story/i, 'Romance'], [/horreur|horror/i, 'Horreur'], [/histori/i, 'Historique'], [/jeunesse|young adult|enfant|juvenile/i, 'Jeunesse'], [/sh[oō]nen/i, 'Shōnen'], [/seinen/i, 'Seinen'], [/sh[oō]jo/i, 'Shōjo'], [/biograph|m[ée]moires|autobiograph/i, 'Biographie'], [/d[ée]veloppement personnel|self-help|psycholog/i, 'Développement perso'], [/humour|com[ée]die|humor/i, 'Humour'], [/aventure|adventure/i, 'Aventure'], [/philosoph/i, 'Philosophie'], [/essai|document/i, 'Essai']];
+const genreTags = (cats) => { const o = []; GENRES.forEach(([re, n]) => { if (re.test(cats || '') && o.length < 3) o.push(n); }); return o; };
 function candToBook(c, wishlist = false) {
   const sv = parseSeries(c.title);
   return newBook({
@@ -762,7 +766,7 @@ function detailHTML(b) {
 
   ${b.desc ? `<details class="mt"><summary class="field-l" style="cursor:pointer;margin-top:18px">Résumé</summary><p class="sub" style="line-height:1.5;font-size:14px">${esc(b.desc.replace(/<[^>]+>/g, ''))}</p></details>` : ''}
 
-  <div class="actions"><button class="pill" data-act="edit" data-id="${b.id}">✏️ Modifier la fiche</button>${b.author ? `<button class="pill" data-act="sameauthor" data-id="${b.id}">👤 Du même auteur</button>` : ''}${!b.cover ? `<button class="pill" data-act="autocover" data-id="${b.id}">🖼 Trouver la couverture</button>` : ''}<button class="pill" data-act="owncover" data-id="${b.id}">📷 Photo de couverture</button><button class="pill danger" data-act="del" data-id="${b.id}">🗑 Supprimer</button></div>
+  <div class="actions"><button class="pill" data-act="edit" data-id="${b.id}">✏️ Modifier la fiche</button>${b.author ? `<button class="pill" data-act="sameauthor" data-id="${b.id}">👤 Du même auteur</button>` : ''}<button class="pill" data-act="fillmeta" data-id="${b.id}">✨ Compléter les infos</button>${!b.cover ? `<button class="pill" data-act="autocover" data-id="${b.id}">🖼 Trouver la couverture</button>` : ''}<button class="pill" data-act="owncover" data-id="${b.id}">📷 Photo de couverture</button><button class="pill danger" data-act="del" data-id="${b.id}">🗑 Supprimer</button></div>
   ${b.startedAt || b.finishedAt ? `<p class="hint mt">${b.startedAt ? 'Commencé le ' + fmt(b.startedAt) : ''}${b.finishedAt ? ' · Terminé le ' + fmt(b.finishedAt) : ''}</p>` : ''}`;
 }
 function openDetail(id) {
@@ -830,6 +834,7 @@ function timerStop() {
 function formHTML(b) {
   return `<div class="form">
     <div class="full"><label>Titre *</label><input class="input" name="title" value="${esc(b.title)}" required></div>
+    <div class="full"><button type="button" class="pill sm coverbtn" data-act="formfill">✨ Auto-remplir depuis le titre</button></div>
     <div class="full"><label>Auteur</label><input class="input" name="author" value="${esc(b.author)}"></div>
     <div><label>Type</label><select class="select" name="type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${b.type === k ? 'selected' : ''}>${v.emoji} ${v.label}</option>`).join('')}</select></div>
     <div><label>Pages</label><input class="input" name="pages" type="number" inputmode="numeric" value="${b.pages || ''}"></div>
@@ -892,7 +897,7 @@ async function bnfSearch(text, byIsbn, custom) {
     const nd = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     if (au && nd(t).endsWith(nd(au))) t = t.slice(0, t.length - au.length).trim();
     const pg = ((g('format')[0] || '').match(/(\d{2,4})\s*p\./) || [])[1];
-    return { title: t, author: au, cover: '', isbn: isbn13(ib) || ib, pages: pg ? +pg : 0, year: (g('date')[0] || '').slice(0, 4), publisher: (g('publisher')[0] || '').replace(/\s*\(.*\)/, ''), desc: '', cats: '', type: g('type')[0] || '' };
+    return { title: t, author: au, cover: '', isbn: isbn13(ib) || ib, pages: pg ? +pg : 0, year: (g('date')[0] || '').slice(0, 4), publisher: (g('publisher')[0] || '').replace(/\s*\(.*\)/, ''), desc: '', cats: [...g('subject'), ...g('description')].join(' '), type: g('type')[0] || '' };
   }).filter((it) => it.title && it.isbn && (!it.type || /texte imprim/i.test(it.type)));
 }
 async function olByIsbn(code) {
@@ -925,6 +930,86 @@ async function searchBooks(text) {
   }
   const seen = new Set(); items = items.filter((x) => { const k = x.isbn ? isbn13(x.isbn) || x.isbn : norm(x.title + x.author); if (seen.has(k)) return false; seen.add(k); return true; });
   return { items, error: !items.length && !hadOk };
+}
+/* ───────────────── enrichissement automatique des infos (pages, auteur, éditeur, genre…) ───────────────── */
+async function gbByIsbn(code) {
+  const key = (S.settings.gbKey || '').trim(); if (!key && Date.now() - gbDown < 30 * 60 * 1000) return null;
+  try { const j = await fetchT(`https://www.googleapis.com/books/v1/volumes?q=isbn:${code}&maxResults=3${key ? '&key=' + encodeURIComponent(key) : ''}`, 7000); const it = (j.items || []).map(gb)[0]; return it || null; }
+  catch (e) { if (/^(429|403)$/.test(String(e.message))) gbDown = Date.now(); return null; }
+}
+async function olMeta(code) {
+  try {
+    const j = await fetchT(`https://openlibrary.org/api/books?bibkeys=ISBN:${code}&format=json&jscmd=data`, 7000); const x = Object.values(j)[0]; if (!x) return null;
+    const m = { title: x.title || '', author: (x.authors || []).map((a) => a.name).join(', '), pages: x.number_of_pages || 0, year: String(x.publish_date || '').slice(-4).replace(/\D/g, ''), publisher: ((x.publishers || [])[0] || {}).name || '', cats: (x.subjects || []).slice(0, 12).map((o) => o.name).join(' '), desc: '' };
+    try { const e = await fetchT(`https://openlibrary.org/isbn/${code}.json`, 6000); const wk = (e.works || [])[0]; if (wk) { const w = await fetchT(`https://openlibrary.org${wk.key}.json`, 6000); const d = w.description; m.desc = typeof d === 'string' ? d : (d && d.value) || ''; if (!m.pages && e.number_of_pages) m.pages = e.number_of_pages; } } catch (er) { /* facultatif */ }
+    return m;
+  } catch (e) { return null; }
+}
+const cleanDesc = (d) => String(d || '').replace(/<[^>]+>/g, ' ').replace(/\s*\r?\n\s*/g, ' ').replace(/\s{2,}/g, ' ').replace(/\(\[?source[^)]*\)/ig, '').trim().slice(0, 700);
+// meilleur résultat pour un titre (+ auteur, + tome) saisi à la main
+function bestMatch(b, items) {
+  const tw = (x) => norm(x).split(' ').filter((w) => w.length > 1 && !/^(tome|vol|volume|t)$/.test(w));
+  const { base, vol } = volInfo(b); const want = tw(base || b.title); const au = tw(b.author || '');
+  let best = null, bs = 0;
+  items.forEach((c) => {
+    const ct = tw(c.title); if (!ct.length || !want.length) return;
+    const hit = want.filter((w) => ct.includes(w)).length / want.length; if (hit < .6) return;
+    let sc = hit - Math.max(0, ct.length - want.length - (vol ? 2 : 0)) * .05;
+    if (au.length) { const ca = tw(c.author); sc += au.some((w) => ca.includes(w)) ? .35 : -.15; }
+    if (vol) { const nums = (c.title.match(/\d+/g) || []).map((n) => String(+n)); sc += nums.includes(vol) ? .4 : -.3; }
+    if (c.isbn) sc += .1; if (c.pages) sc += .05;
+    if (sc > bs) { bs = sc; best = c; }
+  });
+  return bs >= .5 ? best : null;
+}
+// rassemble toutes les infos connues d'un livre : renvoie { …champs, type, tags } ou null
+async function lookupMeta(b) {
+  let code = isbn13(b.isbn), base = null;
+  if (!code) {
+    const r = await searchBooks(`${b.title} ${b.author || ''}`.trim()); const m = bestMatch(b, r.items);
+    if (!m) { if (r.error) return null; const r2 = b.author ? await searchBooks(b.title) : { items: [] }; base = bestMatch(b, r2.items); if (!base) return null; } else base = m;
+    code = isbn13(base.isbn);
+  }
+  const [g, o, f] = await Promise.all([code ? gbByIsbn(code) : null, code ? olMeta(code) : null, code ? bnfSearch(code, true).then((x) => x[0] || null).catch(() => null) : null]);
+  const src = [f, g, o, base].filter(Boolean); if (!src.length) return null;
+  const pick = (k) => { for (const x of src) if (x[k]) return x[k]; return k === 'pages' ? 0 : ''; };
+  const cats = src.map((x) => x.cats || '').join(' ');
+  const m = { isbn: code || '', title: pick('title'), author: pick('author'), pages: pick('pages'), year: pick('year'), publisher: pick('publisher'), desc: cleanDesc(g && g.desc || o && o.desc || (base && base.desc) || ''), cover: (g && g.cover) || (base && base.cover) || '', cats };
+  m.type = guessType({ cats, title: m.title || b.title, publisher: m.publisher || b.publisher });
+  m.tags = genreTags(cats);
+  return m;
+}
+// remplit uniquement les champs vides ; renvoie la liste des champs complétés
+function applyMeta(b, m) {
+  const done = [];
+  const set = (k, v, label) => { if (v && !b[k]) { b[k] = v; done.push(label || k); } };
+  set('isbn', m.isbn, 'ISBN'); set('author', m.author, 'auteur'); set('pages', m.pages, 'pages'); set('year', m.year, 'année'); set('publisher', m.publisher, 'éditeur'); set('desc', m.desc, 'résumé'); set('cover', m.cover, 'couverture');
+  if (!b.series && !b.volume) { const sv = parseSeries(m.title) || parseSeries(b.title); if (sv) { b.series = sv.series; b.volume = sv.volume; done.push('série'); } }
+  if (b.type === 'livre' && m.type && m.type !== 'livre') { b.type = m.type; done.push('type'); }
+  if (!(b.tags || []).length && m.tags && m.tags.length) { b.tags = m.tags.slice(); done.push('genre'); }
+  return done;
+}
+var metaQ = [], metaRun = false, metaMiss = (() => { try { return JSON.parse(localStorage.getItem('lectopia.metamiss') || '{}'); } catch (e) { return {}; } })();
+const needsMeta = (b) => !b.pages || !b.author || !b.publisher || !b.year || !b.desc;
+function queueMeta(b) { if (!b || !b.title || S.settings.autoMeta === false || !needsMeta(b)) return; if (metaMiss[b.id] && Date.now() - metaMiss[b.id] < 3 * 864e5) return; if (!metaQ.includes(b.id)) metaQ.push(b.id); if (!metaRun) metaPump(); }
+async function metaPump() {
+  metaRun = true;
+  while (metaQ.length) {
+    const b = byId(metaQ.shift());
+    if (b && navigator.onLine !== false) {
+      try { const m = await lookupMeta(b); const d = m ? applyMeta(b, m) : []; if (d.length) { save(); refreshDetail(b.id); } else { metaMiss[b.id] = Date.now(); try { localStorage.setItem('lectopia.metamiss', JSON.stringify(metaMiss)); } catch (e) { /* ignore */ } } } catch (e) { /* suite */ }
+      await new Promise((r) => setTimeout(r, 700));
+    }
+  }
+  metaRun = false;
+}
+async function fillBook(b) {
+  if (!b) return; if (navigator.onLine === false) return toast('Pas de connexion');
+  toast('Recherche des infos…'); delete metaMiss[b.id];
+  const m = await lookupMeta(b).catch(() => null);
+  if (!m) return toast('Aucune info trouvée · vérifie le titre ou l\'auteur');
+  const d = applyMeta(b, m);
+  if (d.length) { save(); refreshDetail(b.id); render(); toast(`Complété : ${d.slice(0, 4).join(', ')}${d.length > 4 ? '…' : ''} ✨`); } else toast('La fiche est déjà complète ✓');
 }
 /* ───────────────── couvertures automatiques (ISBN → Decitre, Amazon, Open Library, Google) ───────────────── */
 const isbn13 = (x) => { x = String(x || '').replace(/[-\s]/g, '').toUpperCase(); if (/^\d{13}$/.test(x)) return x;
@@ -1374,7 +1459,9 @@ function openSettings() {
     <div class="swatches">${[['violet', 'Violet'], ['ocean', 'Océan'], ['foret', 'Forêt'], ['rose', 'Rose poudré']].map(([k, l]) => `<button class="sw sw-${k} ${(st.accent || 'violet') === k ? 'on' : ''}" data-act="accent" data-v="${k}" aria-label="${l}"><i></i><span>${l}</span></button>`).join('')}</div>
     <div class="field-l">Couvertures</div>
     <div class="switch ${st.autoCover !== false ? 'on' : ''}" data-act="autocovers"><span>Récupération automatique</span><i></i></div>
+    <div class="switch ${st.autoMeta !== false ? 'on' : ''}" data-act="autometa"><span>Compléter les infos (pages, éditeur, genre…)</span><i></i></div>
     <button class="pill" style="margin-top:8px" data-act="coversweep">🖼 Chercher les couvertures manquantes</button>
+    <button class="pill" style="margin-top:8px" data-act="metasweep">✨ Compléter les infos manquantes</button>
     <div class="field-l">Clé API Google Books (facultatif)</div>
     <input class="input" data-in="gbKey" placeholder="Colle ta clé ici" autocomplete="off" value="${esc(st.gbKey || '')}">
     <p class="sub" style="line-height:1.5;margin-top:6px">Sans clé, l'app utilise d'autres sources gratuites (Bibliothèque nationale, Open Library, Decitre). Une clé personnelle gratuite évite les limites quotidiennes de Google.</p>
@@ -1446,8 +1533,25 @@ const ACT = {
   deltag: (el) => { const b = byId(el.dataset.id); b.tags = b.tags.filter((t) => t !== el.dataset.t); save(); refreshDetail(b.id); },
   addtagin: (el) => { const b = byId(el.dataset.id); const t = $('#tagIn').value.trim().slice(0, 24); if (!t) return; if (!b.tags.includes(t)) b.tags.push(t); save(); refreshDetail(b.id); },
   edit: (el) => openForm(el.dataset.id),
+  fillmeta: (el) => fillBook(byId(el.dataset.id)),
+  formfill: async (el) => {
+    const root = el.closest('.form').parentElement, o = readForm(root); if (!o.title) return toast('Tape d\'abord un titre');
+    if (navigator.onLine === false) return toast('Pas de connexion');
+    el.disabled = true; el.textContent = '⏳ Recherche…';
+    const m = await lookupMeta(Object.assign(newBook({}), o)).catch(() => null);
+    el.disabled = false; el.textContent = '✨ Auto-remplir depuis le titre';
+    if (!m) return toast('Aucune info trouvée · précise le titre ou l\'auteur');
+    const f = (n) => $(`[name="${n}"]`, root); let k = 0;
+    const put = (n, v) => { const e = f(n); if (e && v && !e.value.trim()) { e.value = v; k++; } };
+    put('author', m.author); put('pages', m.pages); put('publisher', m.publisher); put('year', m.year); put('isbn', m.isbn); put('cover', m.cover);
+    const sv = parseSeries(m.title) || parseSeries(o.title); if (sv && !f('series').value.trim()) { f('series').value = sv.series; if (!f('volume').value.trim()) f('volume').value = sv.volume; k++; }
+    if (f('type').value === 'livre' && m.type !== 'livre') { f('type').value = m.type; k++; }
+    root._meta = m; toast(k ? `${k} champ${k > 1 ? 's' : ''} rempli${k > 1 ? 's' : ''} ✨` : 'Rien à ajouter : tout est déjà rempli');
+  },
   autocover: (el) => autoCover(byId(el.dataset.id)),
   owncover: (el) => { const inp = $('#ownCover') || (() => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.id = 'ownCover'; i.hidden = true; i.onchange = () => { ownCoverFrom(i.files[0], i.dataset.id); i.value = ''; }; document.body.appendChild(i); return i; })(); inp.dataset.id = el.dataset.id; inp.click(); },
+  metasweep: () => { if (navigator.onLine === false) return toast('Pas de connexion'); metaMiss = {}; try { localStorage.removeItem('lectopia.metamiss'); } catch (e) { /* ignore */ } const l = S.books.filter(needsMeta); l.forEach(queueMeta); toast(l.length ? `Recherche des infos de ${l.length} livre${l.length > 1 ? 's' : ''}…` : 'Toutes tes fiches sont complètes ✓'); },
+  autometa: (el) => { S.settings.autoMeta = S.settings.autoMeta === false; save(); el.classList.toggle('on', S.settings.autoMeta !== false); },
   autocovers: (el) => { S.settings.autoCover = S.settings.autoCover === false; save(); el.classList.toggle('on', S.settings.autoCover !== false); if (S.settings.autoCover !== false) coverSweep(false, 12); },
   coversweep: () => { if (navigator.onLine === false) return toast('Pas de connexion'); covManual = true; const n = coverSweep(true, 60); if (!n) { covManual = false; toast('Toutes tes couvertures sont déjà là ✓'); } else toast(`Recherche de ${n} couverture${n > 1 ? 's' : ''}…`); },
   sameauthor: async (el) => {
