@@ -657,6 +657,46 @@ function askText(title, value, cb, { type = 'text', chips = [] } = {}) {
   $('#askOk', ov).onclick = ok; inp.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
   $$('[data-fill]', ov).forEach((b) => { b.onclick = () => { inp.value = b.dataset.fill; inp.focus(); }; });
 }
+/* — ajouter d'un coup plusieurs tomes d'une même collection — */
+function volPicker(ref) {
+  const { base, vol } = volInfo(ref); const name = (ref.series || base || ref.title || '').trim(); if (!name) return;
+  const sameS = (b) => norm(b.series || volInfo(b).base) === norm(name);
+  const have = () => { const m = {}; S.books.filter(sameS).forEach((b) => { const v = String(b.volume || volInfo(b).vol || '').replace(/^0+/, ''); if (v) m[v] = b; }); return m; };
+  const own = have();
+  let N = clamp(Math.max((S.series[name] && S.series[name].total) || 0, ...Object.keys(own).map(Number), +vol || 0, 1), 1, 300);
+  const pick = new Set(); let status = 'toread';
+  const sync = (from) => { for (let n = from; n <= N; n++) if (!(own[n] && !own[n].wishlist)) pick.add(String(n)); [...pick].forEach((n) => { if (+n > N) pick.delete(n); }); };
+  sync(1);
+  const grid = () => { let h = ''; for (let n = 1; n <= N; n++) { const o = own[n], k = String(n); h += `<button class="volchip ${o && !o.wishlist ? 'own' : pick.has(k) ? 'on' : ''} ${o && o.wishlist ? 'wl' : ''}" data-n="${n}" ${o && !o.wishlist ? 'disabled' : ''}>${n}</button>`; } return h; };
+  const ov = openSheet(`Tomes · ${esc(name)}`, `<p class="sub mb">Coche les tomes que tu possèdes : ils sont ajoutés tout de suite, puis leurs infos (auteur, pages, éditeur, année…) et leurs couvertures sont récupérées automatiquement.</p>
+    <div class="prog-row"><label class="sub" style="white-space:nowrap">Nombre de tomes parus</label><input class="input" id="vpN" type="number" inputmode="numeric" min="1" max="300" value="${N}" style="flex:1;width:auto;text-align:center"></div>
+    <div class="actions" style="margin:10px 0 8px"><button class="pill sm" id="vpAll">Tout cocher</button><button class="pill sm" id="vpNone">Tout décocher</button></div>
+    <div class="volgrid" id="vpGrid">${grid()}</div>
+    <div class="seg full mt" id="vpSt">${Object.entries(STATUS).map(([k, l]) => `<button class="${status === k ? 'on' : ''}" data-v="${k}">${l}</button>`).join('')}</div>
+    <p class="sub mt" id="vpInfo" style="font-size:12px"></p>
+    <div class="actions"><button class="pill pri" id="vpOk">Ajouter</button></div>`);
+  const upd = () => { const n = pick.size; $('#vpOk', ov).textContent = n ? `Ajouter ${n} tome${n > 1 ? 's' : ''}` : 'Aucun tome coché'; $('#vpOk', ov).disabled = !n; const k = Object.values(own).filter((b) => !b.wishlist).length; $('#vpInfo', ov).textContent = k ? `${k} tome${k > 1 ? 's' : ''} déjà dans ta bibliothèque (grisés). Les tomes ♡ de ta wishlist passent en bibliothèque.` : ''; };
+  const paint = () => { $('#vpGrid', ov).innerHTML = grid(); upd(); };
+  $('#vpGrid', ov).onclick = (e) => { const c = e.target.closest('.volchip'); if (!c || c.disabled) return; const k = c.dataset.n; pick.has(k) ? pick.delete(k) : pick.add(k); vibrate(6); c.classList.toggle('on', pick.has(k)); upd(); };
+  $('#vpN', ov).oninput = (e) => { const v = clamp(parseInt(e.target.value, 10) || 0, 1, 300); if (!parseInt(e.target.value, 10)) return; const old = N; N = v; sync(old + 1); paint(); };
+  $('#vpAll', ov).onclick = () => { sync(1); paint(); }; $('#vpNone', ov).onclick = () => { pick.clear(); paint(); };
+  $('#vpSt', ov).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; status = b.dataset.v; $$('#vpSt button', ov).forEach((x) => x.classList.toggle('on', x === b)); };
+  upd();
+  $('#vpOk', ov).onclick = () => {
+    if (!pick.size) return;
+    if (!ref.series) { ref.series = name; if (!ref.volume && vol) ref.volume = vol; }
+    S.series[name] = { total: Math.max(N, (S.series[name] && S.series[name].total) || 0) };
+    let k = 0; const nums = [...pick].map(Number).sort((a, b) => a - b);
+    nums.forEach((n) => {
+      const o = own[n];
+      if (o && o.wishlist) { o.wishlist = false; setStatus(o, status, true); k++; queueMeta(o); return; }
+      const b = addBook({ title: `${name} Tome ${n}`, series: name, volume: String(n), type: ref.type, author: ref.author || '', publisher: ref.publisher || '', year: '', wishlist: false });
+      if (status !== 'toread') setStatus(b, status, true); k++;
+    });
+    save(); closeSheet(ov); render(); vibrate([10, 40, 10]);
+    toast(`${k} tome${k > 1 ? 's' : ''} ajouté${k > 1 ? 's' : ''} ✓ · récupération des infos en cours…`);
+  };
+}
 /* — affecter plusieurs livres à une ou plusieurs étagères d'un coup — */
 function shelfPicker() {
   const books = bulkBooks(); if (!books.length) return;
@@ -799,7 +839,7 @@ function detailHTML(b) {
 
   ${b.desc ? `<details class="mt"><summary class="field-l" style="cursor:pointer;margin-top:18px">Résumé</summary><p class="sub" style="line-height:1.5;font-size:14px">${esc(b.desc.replace(/<[^>]+>/g, ''))}</p></details>` : ''}
 
-  <div class="actions"><button class="pill" data-act="edit" data-id="${b.id}">✏️ Modifier la fiche</button>${b.author ? `<button class="pill" data-act="sameauthor" data-id="${b.id}">👤 Du même auteur</button>` : ''}<button class="pill" data-act="fillmeta" data-id="${b.id}">✨ Compléter les infos</button>${!b.cover ? `<button class="pill" data-act="autocover" data-id="${b.id}">🖼 Trouver la couverture</button>` : ''}<button class="pill" data-act="owncover" data-id="${b.id}">📷 Photo de couverture</button><button class="pill danger" data-act="del" data-id="${b.id}">🗑 Supprimer</button></div>
+  <div class="actions"><button class="pill" data-act="edit" data-id="${b.id}">✏️ Modifier la fiche</button>${b.author ? `<button class="pill" data-act="sameauthor" data-id="${b.id}">👤 Du même auteur</button>` : ''}<button class="pill" data-act="fillmeta" data-id="${b.id}">✨ Compléter les infos</button>${(b.series || b.volume || /(?:tome|t\.?|vol\.?)\s*\d/i.test(b.title)) ? `<button class="pill" data-act="moretomes" data-id="${b.id}">📚 Ajouter d'autres tomes</button>` : ''}${!b.cover ? `<button class="pill" data-act="autocover" data-id="${b.id}">🖼 Trouver la couverture</button>` : ''}<button class="pill" data-act="owncover" data-id="${b.id}">📷 Photo de couverture</button><button class="pill danger" data-act="del" data-id="${b.id}">🗑 Supprimer</button></div>
   ${b.startedAt || b.finishedAt ? `<p class="hint mt">${b.startedAt ? 'Commencé le ' + fmt(b.startedAt) : ''}${b.finishedAt ? ' · Terminé le ' + fmt(b.finishedAt) : ''}</p>` : ''}`;
 }
 function openDetail(id) {
@@ -889,7 +929,7 @@ function saveForm(root, editing, wl, done) {
   if (editing) { Object.assign(editing, o); save(); done(); refreshDetail(editing.id); toast('Fiche mise à jour ✓'); return; }
   const sv = !o.series && parseSeries(o.title); if (sv) { o.series = sv.series; o.volume = o.volume || sv.volume; }
   const dup = findDup(o);
-  const create = () => { const b = addBook(Object.assign(o, { wishlist: wl })); done(); render(); toast(wl ? 'Ajouté à la wishlist ♡' : 'Ajouté à ta bibliothèque ✓', { label: 'Annuler', fn: () => { removeSilently(b.id); render(); } }); };
+  const create = () => { const b = addBook(Object.assign(o, { wishlist: wl })); done(); render(); offerTomes(b); toast(wl ? 'Ajouté à la wishlist ♡' : 'Ajouté à ta bibliothèque ✓', { label: 'Annuler', fn: () => { removeSilently(b.id); render(); } }); };
   if (dup && !dup.wishlist) confirmSheet('Déjà dans ta bibliothèque', `« ${esc(dup.title)} » est déjà dans ta bibliothèque. L'ajouter quand même ?`, 'Ajouter un doublon', create);
   else create();
 }
@@ -1179,11 +1219,17 @@ function ownCoverFrom(file, id) {
 }
 
 /* — résultats de recherche : ajout avec détection de doublons « souples » — */
+function offerTomes(b) {
+  if (!b || b.wishlist || !(b.series && b.volume)) return;
+  const n = S.books.filter((x) => !x.wishlist && norm(x.series) === norm(b.series)).length; if (n !== 1) return;
+  setTimeout(() => confirmSheet('Tu as d\'autres tomes ?', `Ajoute d'un coup les autres tomes de « ${esc(b.series)} » que tu possèdes : les infos et les couvertures sont récupérées automatiquement.`, '📚 Ajouter plusieurs tomes', () => volPicker(b), 'pri', 'Non merci'), 700);
+}
 function addCand(c, wl, after) {
   const go = () => {
     const b = addBook(candToBook(c, wl)); vibrate([10, 40, 10]);
     toast(wl ? 'Ajouté à la wishlist ♡' : 'Ajouté à ta bibliothèque ✓', { label: 'Annuler', fn: () => { removeSilently(b.id); render(); after && after(); } });
     after && after(); if (S.ui.view !== 'home') render();
+    offerTomes(b);
   };
   const sim = similar(c);
   if (sim) confirmSheet('C\'est le même livre ?', `Ça ressemble à « ${esc(sim.title)} »${sim.wishlist ? ' (dans ta wishlist)' : ' (déjà dans ta bibliothèque)'}.`, 'Ajouter quand même', go, 'pri', 'Non, c\'est le même');
@@ -1566,6 +1612,7 @@ const ACT = {
   deltag: (el) => { const b = byId(el.dataset.id); b.tags = b.tags.filter((t) => t !== el.dataset.t); save(); refreshDetail(b.id); },
   addtagin: (el) => { const b = byId(el.dataset.id); const t = $('#tagIn').value.trim().slice(0, 24); if (!t) return; if (!b.tags.includes(t)) b.tags.push(t); save(); refreshDetail(b.id); },
   edit: (el) => openForm(el.dataset.id),
+  moretomes: (el) => volPicker(byId(el.dataset.id)),
   fillmeta: (el) => fillBook(byId(el.dataset.id)),
   formfill: async (el) => {
     const root = el.closest('.form').parentElement, o = readForm(root); if (!o.title) return toast('Tape d\'abord un titre');

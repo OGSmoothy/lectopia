@@ -794,3 +794,11 @@ body.nighting{overflow:hidden}
 .shrow.all i{background:var(--grad);border-color:transparent}
 .shrow.some i{background:var(--muted);border-color:transparent}
 #selbar b[data-act]{cursor:pointer}
+
+/* tomes en lot */
+.volgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:7px;max-height:36vh;overflow:auto;-webkit-overflow-scrolling:touch;padding:2px}
+.volchip{height:42px;border-radius:12px;background:var(--glass-2);border:1.5px solid var(--stroke);font-weight:800;font-size:14px;color:var(--text)}
+.volchip.on{background:var(--grad);color:#fff;border-color:transparent}
+.volchip.own{opacity:.4;background:rgba(80,200,140,.25);border-color:transparent}
+.volchip.own::after{content:" ✓";font-size:11px}
+.volchip.wl:not(.on){border-style:dashed}
