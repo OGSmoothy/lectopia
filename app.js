@@ -76,7 +76,7 @@ let q = '';
 
 let saveT;
 function flush() { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Stockage du téléphone plein ⚠️'); } }
-function save() { clearTimeout(saveT); saveT = setTimeout(flush, 120); }
+function save() { clearTimeout(saveT); saveT = setTimeout(flush, 120); if (typeof syncTouch === 'function') syncTouch(); }
 addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 
@@ -1150,6 +1150,7 @@ function openSettings() {
     <div class="field-l">Aide</div>
     <button class="pill" data-act="tour">🎓 Revoir le tutoriel</button>
     ${!standalone ? `<div class="field-l">Installer l'app</div>${installEvt ? '<button class="pill pri" data-act="install">📲 Installer Lectopia</button>' : `<p class="sub" style="line-height:1.5">${ios ? 'Dans Safari : bouton Partager <b>⬆︎</b> puis « Sur l\'écran d\'accueil ».' : 'Dans Chrome : menu <b>⋮</b> puis « Installer l\'application » (ou « Ajouter à l\'écran d\'accueil »).'}</p>`}` : ''}
+    ${typeof syncCard === 'function' ? syncCard() : ''}
     <div class="field-l">Mes données</div>
     <p class="sub" style="line-height:1.5;margin-bottom:10px">Tout est stocké sur ton téléphone${st.lastExport ? ` · dernière sauvegarde le ${fmt(st.lastExport)}` : ''}. <span id="persistState"></span></p>
     <div class="actions" style="margin-top:0"><button class="pill" data-act="export">⬇︎ Sauvegarde (JSON)</button><button class="pill" data-act="exportcsv">⬇︎ Export CSV</button><button class="pill" data-act="import">⬆︎ Restaurer</button><button class="pill" data-act="importcsv">⬆︎ Importer un CSV</button></div>
@@ -1342,6 +1343,154 @@ document.addEventListener('pointerdown', (e) => {
 });
 
 
+
+/* ───────────────────────── synchronisation chiffrée (Supabase, gratuit) ─────────────────────────
+   Le téléphone chiffre toute la bibliothèque (AES-GCM) avec une clé secrète que seul toi connais.
+   Le serveur ne stocke que du texte illisible ; l'identifiant est le hash de la clé. */
+const SYNC_URL = 'https://udlkqlkhyugjwonobuew.supabase.co/functions/v1/sync';
+const SYNC_KEY = 'lectopia.sync';
+const sy = { st: 'idle', msg: '', busy: false, t: null };
+const syMeta = () => { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); } catch (e) { return null; } };
+const syWrite = (m) => { try { if (m) localStorage.setItem(SYNC_KEY, JSON.stringify(m)); else localStorage.removeItem(SYNC_KEY); } catch (e) { /* ignore */ } };
+const b64 = (u8) => { let s = ''; u8.forEach((c) => { s += String.fromCharCode(c); }); return btoa(s); };
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const hex = (buf) => Array.from(new Uint8Array(buf)).map((x) => x.toString(16).padStart(2, '0')).join('');
+function newSyncKey() {
+  const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const r = crypto.getRandomValues(new Uint8Array(24));
+  const c = Array.from(r, (x) => al[x % 32]).join(''); return c.match(/.{4}/g).join('-');
+}
+const normKey = (k) => String(k || '').toUpperCase().replace(/[^A-Z2-9]/g, '').replace(/(.{4})(?=.)/g, '$1-');
+async function syCrypto(key) {
+  const enc = new TextEncoder();
+  const id = hex(await crypto.subtle.digest('SHA-256', enc.encode('lectopia-id:' + key)));
+  const base = await crypto.subtle.importKey('raw', enc.encode('lectopia-key:' + key), 'PBKDF2', false, ['deriveKey']);
+  const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: enc.encode('lectopia-v1'), iterations: 120000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  return { id, k };
+}
+const syEncrypt = async (k, obj) => { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify(obj)))); const o = new Uint8Array(12 + ct.length); o.set(iv); o.set(ct, 12); return b64(o); };
+const syDecrypt = async (k, s) => { const u = unb64(s); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, k, u.slice(12)))); };
+async function syCall(o) {
+  const r = await fetch(SYNC_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) });
+  let j = {}; try { j = await r.json(); } catch (e) { /* ignore */ }
+  return Object.assign({ status: r.status }, j);
+}
+const snapshotForSync = () => ({ v: 2, books: S.books, log: S.log, sessions: S.sessions, series: S.series, chDone: S.chDone, settings: S.settings, created: S.created });
+function applyRemote(obj) {
+  const keep = { ui: S.ui, timer: S.timer };
+  S = hydrate(Object.assign({}, obj, keep)); flush();
+}
+function mergeStates(loc, rem) {
+  const ids = new Set(loc.books.map((b) => b.id)); const books = loc.books.concat(rem.books.filter((b) => !ids.has(b.id)));
+  const uniq = (x, y) => { const m = new Map(); x.concat(y).forEach((e) => m.set(JSON.stringify(e), e)); return Array.from(m.values()); };
+  return Object.assign({}, loc, { books, log: uniq(loc.log, rem.log || []), sessions: uniq(loc.sessions, rem.sessions || []), series: Object.assign({}, rem.series, loc.series), chDone: Object.assign({}, rem.chDone, loc.chDone) });
+}
+function syStatus(st, msg) { sy.st = st; sy.msg = msg || ''; const el = $('#syncState'); if (el) el.innerHTML = syLabel(); }
+function syLabel() {
+  const m = syMeta(); if (!m) return '';
+  const ago = m.at ? timeAgo(m.at) : 'jamais';
+  const map = { idle: `✓ Synchronisé · ${ago}`, busy: '⟳ Synchronisation…', off: '⚠︎ Hors ligne — sera synchronisé au retour du réseau', err: `⚠︎ ${esc(sy.msg || 'Erreur de synchro')}` };
+  return map[sy.st] || '';
+}
+function timeAgo(t) { const s = Math.max(0, (Date.now() - t) / 1000); if (s < 60) return 'à l\'instant'; if (s < 3600) return `il y a ${Math.round(s / 60)} min`; if (s < 86400) return `il y a ${Math.round(s / 3600)} h`; return `il y a ${Math.round(s / 86400)} j`; }
+let syTimer;
+function syncTouch() { const m = syMeta(); if (!m || applyingRemote) return; if (!m.dirty) { m.dirty = true; syWrite(m); } clearTimeout(syTimer); syTimer = setTimeout(() => syncNow(), 4000); }
+let applyingRemote = false;
+async function syncNow(opts = {}) {
+  const m = syMeta(); if (!m || sy.busy) return;
+  if (!navigator.onLine) { syStatus('off'); return; }
+  sy.busy = true; syStatus('busy');
+  try {
+    const { id, k } = await syCrypto(m.key);
+    const g = await syCall({ action: 'get', id });
+    if (g.status !== 200) throw new Error('Serveur indisponible');
+    if (!g.exists) {
+      const p = await syCall({ action: 'put', id, rev: 0, data: await syEncrypt(k, snapshotForSync()) });
+      if (!p.ok) throw new Error('Envoi impossible');
+      m.rev = p.rev; m.dirty = false; m.at = Date.now(); syWrite(m);
+    } else if (g.rev === m.rev) {
+      if (m.dirty || opts.force) {
+        const p = await syCall({ action: 'put', id, rev: g.rev, data: await syEncrypt(k, snapshotForSync()) });
+        if (p.status === 409) { sy.busy = false; return syncNow(); }
+        if (!p.ok) throw new Error('Envoi impossible');
+        m.rev = p.rev; m.dirty = false;
+      }
+      m.at = Date.now(); syWrite(m);
+    } else {
+      let remote; try { remote = await syDecrypt(k, g.data); } catch (e) { throw new Error('Clé incorrecte ou données illisibles'); }
+      if (!m.dirty) { applyingRemote = true; applyRemote(remote); applyingRemote = false; m.rev = g.rev; m.at = Date.now(); syWrite(m); closeSyncOnly(); render(); toast('Bibliothèque mise à jour depuis le cloud ☁️'); }
+      else { sy.busy = false; syStatus('idle'); return syConflict(remote, g.rev, k, id); }
+    }
+    syStatus('idle');
+  } catch (e) { syStatus(navigator.onLine ? 'err' : 'off', e.message); }
+  sy.busy = false;
+}
+function closeSyncOnly() { /* les feuilles restent ouvertes */ }
+function syConflict(remote, rev, k, id) {
+  syConflict.ctx = { remote, rev, k, id };
+  if ($('[data-sid=syc]')) return;
+  const nl = S.books.length, nr = (remote.books || []).length;
+  openSheet('Deux versions trouvées', `
+    <p class="sub" style="line-height:1.5">Cet appareil contient <b>${nl} livre${nl > 1 ? 's' : ''}</b>, le cloud en contient <b>${nr}</b>. Que veux-tu garder ?</p>
+    <div class="actions" style="flex-direction:column;align-items:stretch;gap:10px">
+      <button class="pill pri" data-act="sy-merge">🧩 Fusionner (garder tout)</button>
+      <button class="pill" data-act="sy-cloud">☁️ Garder la version du cloud</button>
+      <button class="pill" data-act="sy-local">📱 Garder cet appareil</button>
+    </div>`, { id: 'syc' });
+  syConflict.ctx = { remote, rev, k, id };
+}
+async function syResolve(kind) {
+  const { remote, rev, k, id } = syConflict.ctx || {}; if (!remote) return;
+  const m = syMeta();
+  closeAll();
+  applyingRemote = true;
+  try {
+    if (kind === 'cloud') applyRemote(remote);
+    else if (kind === 'merge') applyRemote(mergeStates(snapshotForSync(), remote));
+    applyingRemote = false;
+    const p = await syCall({ action: 'put', id, rev, data: await syEncrypt(k, snapshotForSync()) });
+    if (!p.ok) throw new Error('Envoi impossible');
+    m.rev = p.rev; m.dirty = false; m.at = Date.now(); syWrite(m);
+    render(); toast('Synchronisé ✓');
+  } catch (e) { applyingRemote = false; syStatus('err', e.message); }
+}
+Object.assign(ACT, {
+  'sy-merge': () => syResolve('merge'), 'sy-cloud': () => syResolve('cloud'), 'sy-local': () => syResolve('local'),
+  'sy-on': () => {
+    const key = newSyncKey(); syWrite({ key, rev: 0, dirty: true, at: 0 });
+    openSheet('Ta clé de synchronisation', `
+      <p class="sub" style="line-height:1.5">Note cette clé : elle chiffre ta bibliothèque et sert à la retrouver sur un autre appareil. <b>Personne ne peut la récupérer</b> si tu la perds.</p>
+      <div class="synckey" id="syKey">${key}</div>
+      <div class="actions"><button class="pill pri" data-act="sy-copy" data-v="${key}">Copier la clé</button><button class="pill" data-act="sy-start">Terminé</button></div>`, { id: 'syk' });
+  },
+  'sy-copy': (el) => { try { navigator.clipboard.writeText(el.dataset.v).then(() => toast('Clé copiée ✓')); } catch (e) { toast('Copie impossible : note-la à la main'); } },
+  'sy-start': () => { closeAll(); syncNow({ force: true }); setTimeout(openSettings, 450); },
+  'sy-join': () => {
+    openSheet('Se connecter avec une clé', `<p class="sub" style="line-height:1.5">Entre la clé affichée sur ton autre appareil (Réglages → Synchronisation).</p>
+      <input class="input" id="syIn" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false" style="letter-spacing:.06em;font-weight:800">
+      <div class="actions"><button class="pill pri" data-act="sy-join-go">Se connecter</button></div>`, { id: 'syj' });
+  },
+  'sy-join-go': async () => {
+    const key = normKey(($('#syIn') || {}).value); if (key.replace(/-/g, '').length !== 24) { toast('Clé incomplète'); return; }
+    const { id } = await syCrypto(key); let g; try { g = await syCall({ action: 'get', id }); } catch (e) { toast('Pas de réseau'); return; }
+    if (!g.exists) { toast('Aucune sauvegarde pour cette clé'); return; }
+    syWrite({ key, rev: 0, dirty: S.books.length > 0, at: 0 }); closeAll(); await syncNow(); setTimeout(openSettings, 450);
+  },
+  'sy-now': () => syncNow({ force: true }),
+  'sy-off': () => confirmSheet('Désactiver la synchro', 'Ta bibliothèque reste sur cet appareil. Tu peux aussi supprimer la copie du cloud.', 'Désactiver', async () => { syWrite(null); toast('Synchronisation désactivée'); setTimeout(openSettings, 300); }),
+  'sy-del': () => confirmSheet('Supprimer la copie du cloud', 'La sauvegarde chiffrée sera effacée du serveur. Ta bibliothèque locale n\'est pas touchée.', 'Supprimer', async () => { const m = syMeta(); if (m) { const { id } = await syCrypto(m.key); await syCall({ action: 'delete', id }).catch(() => {}); syWrite(null); } toast('Copie du cloud supprimée'); setTimeout(openSettings, 300); }),
+  'sy-show': () => { const m = syMeta(); if (m) openSheet('Ta clé de synchronisation', `<div class="synckey">${m.key}</div><div class="actions"><button class="pill pri" data-act="sy-copy" data-v="${m.key}">Copier la clé</button></div>`, { id: 'syk2' }); },
+});
+addEventListener('online', () => syncNow());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+function syncCard() {
+  const m = syMeta();
+  return `<div class="field-l">Synchronisation entre appareils</div>
+  ${m ? `<p class="sub" id="syncState" style="line-height:1.5;margin-bottom:10px">${syLabel()}</p>
+    <div class="actions" style="margin-top:0"><button class="pill pri" data-act="sy-now">⟳ Synchroniser</button><button class="pill" data-act="sy-show">🔑 Ma clé</button><button class="pill" data-act="sy-off">Désactiver</button><button class="pill danger" data-act="sy-del">Effacer le cloud</button></div>`
+  : `<p class="sub" style="line-height:1.5;margin-bottom:10px">Retrouve ta bibliothèque sur ton téléphone <b>et</b> ton ordinateur. Chiffrée de bout en bout, gratuite, sans compte.</p>
+    <div class="actions" style="margin-top:0"><button class="pill pri" data-act="sy-on">☁️ Activer la synchro</button><button class="pill" data-act="sy-join">J'ai déjà une clé</button></div>`}`;
+}
+
 /* ───────────────────────── tutoriel guidé ───────────────────────── */
 const TOUR_KEY = 'lectopia.tour';
 const TOUR = [
@@ -1419,6 +1568,7 @@ if (!localStorage.getItem(TOUR_KEY)) {
   if (HAD_DATA) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* ignore */ } }
   else setTimeout(startTour, 3800);
 }
+setTimeout(() => syncNow(), 2500);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }

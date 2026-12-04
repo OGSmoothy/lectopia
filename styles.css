@@ -701,3 +701,5 @@ body.touring{overflow:hidden}
 @keyframes spWord{from{opacity:0;transform:translateY(16px);letter-spacing:.06em}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.sp-pages,.sp-sparks,.sp-glow{display:none}.sp-book,.sp-logo,.sp-word,.sp-sub{animation:none;opacity:1;filter:none}}
 .scan-frame,.scan-tip{pointer-events:none}
+
+.synckey{font-family:ui-monospace,Menlo,monospace;font-size:19px;font-weight:800;letter-spacing:.06em;text-align:center;padding:18px 10px;border-radius:18px;margin:14px 0;background:var(--glass);border:1px dashed var(--pink);word-break:break-all;user-select:all}
