@@ -1613,7 +1613,8 @@ const TOUR_KEY = 'lectopia.tour';
 const TOUR = [
   { tab: 'home', emoji: '👋', t: 'Bienvenue sur Lectopia', d: 'Ta bibliothèque personnelle : livres, romans, mangas et BD. Je te fais faire le tour en 1 minute, onglet par onglet.' },
   { tab: 'home', sel: '.bento > section:first-child', t: 'Accueil · ta lecture en cours', d: 'Ici ton livre du moment : ajoute des pages avec +10, lance le chrono avec ⏱ ou marque-le terminé. Chaque page lue compte pour ta série et tes objectifs.' },
-  { tab: 'home', sel: '.bento > section:nth-child(3)', t: 'Objectifs, série et niveaux', d: 'Un objectif annuel, un objectif de pages par jour, une série de jours de lecture 🔥, des XP, des badges et des défis qui changent chaque mois.' },
+  { tab: 'home', sel: ['.bento > section:nth-child(2)', '.bento > section:nth-child(3)'], t: 'Tes objectifs', d: 'Un objectif annuel de livres et un objectif de pages par jour : les anneaux se remplissent à chaque page lue.' },
+  { tab: 'home', sel: ['.bento > section:nth-child(4)', '.bento > section:nth-child(5)'], t: 'Série et niveaux', d: 'Une série de jours de lecture 🔥, des XP, des niveaux, des badges et des défis qui changent chaque mois.' },
   { tab: 'home', sel: '#tabbar .fab', pos: 'top', t: 'Le bouton +', d: 'Ajoute un livre en scannant son code-barres, en le cherchant par titre, ou à la main. Le mode « En magasin » te dit tout de suite si tu l\'as déjà. Le mode rafale scanne toute une pile à la suite.' },
   { tab: 'lib', sel: '.search', t: 'Bibliothèque · chercher et filtrer', d: 'Cherche par titre, auteur, série ou étagère, puis affine avec les filtres par type (roman, manga, BD…) et par statut (à lire, en cours, lu).' },
   { tab: 'lib', sel: '.toolbar', t: 'Trier, changer de vue', d: 'Trie ta collection et passe de la grille à la liste, à l\'étagère ou aux séries (avec les tomes qui te manquent). Le bouton ☑︎, ou un appui long sur un livre, permet d\'en modifier plusieurs d\'un coup.' },
@@ -1649,27 +1650,56 @@ function endTour(done) {
 function tourShow() {
   const st = TOUR[tourI], t = tourEl(), hole = $('.tour-hole', t), card = $('.tour-card', t);
   if (S.ui.view !== st.tab) { S.ui.view = st.tab; render(); }
-  const place = () => {
+  const sels = st.sel ? [].concat(st.sel) : [];
+  const measure = () => {
+    const els = sels.map(q => $(q)).filter(Boolean);
+    if (!els.length) return null;
+    let r = null;
+    els.forEach(el => { const b = el.getBoundingClientRect(); r = r ? { top: Math.min(r.top, b.top), left: Math.min(r.left, b.left), right: Math.max(r.right, b.right), bottom: Math.max(r.bottom, b.bottom) } : { top: b.top, left: b.left, right: b.right, bottom: b.bottom }; });
+    return { els, r };
+  };
+  const place = (final) => {
     if (tourI < 0) return;
-    let target = st.sel && $(st.sel);
-    if (target && !target.closest('#tabbar')) target.scrollIntoView({ block: 'center', behavior: 'instant' });
-    const r = target ? target.getBoundingClientRect() : null, vh = innerHeight;
-    if (r) {
-      const pad = 8;
-      hole.style.cssText = `opacity:1;top:${r.top - pad}px;left:${r.left - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px;border-radius:${target.classList.contains('fab') ? 99 : 24}px`;
-    } else hole.style.cssText = 'opacity:1;top:50%;left:50%;width:0;height:0;border-radius:99px';
-    const top = st.pos === 'top' || (r && r.top + r.height / 2 > vh * .5) ;
-    card.classList.toggle('at-top', !!top && !!r); card.classList.toggle('at-mid', !r);
+    const vw = document.documentElement.clientWidth, vh = innerHeight, BAR = 96;
     card.innerHTML = `${st.emoji ? `<div class="tour-emoji">${st.emoji}</div>` : ''}
       <div class="tour-dots">${TOUR.map((_, i) => `<i class="${i === tourI ? 'on' : i < tourI ? 'done' : ''}"></i>`).join('')}</div>
       <h3>${st.t}</h3><p>${st.d}</p>
       <div class="tour-btns">${st.last
         ? '<button class="pill" data-act="tour-skip">Terminer</button><button class="pill pri" data-act="tour-add">Ajouter un livre</button>'
         : `<button class="tour-skip" data-act="tour-skip">Passer</button>${tourI > 0 ? '<button class="pill" data-act="tour-prev">←</button>' : ''}<button class="pill pri" data-act="tour-next">${tourI === 0 ? 'C\'est parti' : 'Suivant'}</button>`}</div>`;
-    card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap');
+    const ch = card.offsetHeight || 220;
+    let m = measure();
+    const fixedT = m && m.els[0].closest('#tabbar');
+    // zone libre au-dessus de la carte (carte en bas) ; pour la barre d'onglets, carte en haut
+    const freeTop = 14, freeBot = vh - BAR - ch - 14;
+    if (m && !fixedT) {
+      const h = m.r.bottom - m.r.top, free = freeBot - freeTop;
+      const y = h <= free ? freeTop + (free - h) / 2 : freeTop;
+      window.scrollTo({ top: Math.max(0, scrollY + m.r.top - y), left: 0, behavior: 'instant' });
+      document.documentElement.scrollLeft = 0; document.body.scrollLeft = 0;
+      m = measure();
+    }
+    let top, h;
+    if (m) {
+      const pad = 8, r = m.r, round0 = m.els[0].classList.contains('fab');
+      top = Math.max(6, r.top - pad);
+      let bottom = Math.min(vh - 6, r.bottom + pad);
+      if (!fixedT) bottom = Math.min(bottom, freeBot + 6);   // ne jamais passer sous la carte
+      const left = Math.max(6, r.left - pad), right = Math.min(vw - 6, r.right + pad);
+      h = Math.max(24, bottom - top);
+      hole.style.cssText = `opacity:1;top:${top}px;left:${left}px;width:${right - left}px;height:${h}px;border-radius:${round0 ? 99 : Math.min(24, h / 2)}px`;
+    } else hole.style.cssText = 'opacity:1;top:50%;left:50%;width:0;height:0;border-radius:99px';
+    card.classList.toggle('at-mid', !m);
+    const useTop = !!(m && fixedT);
+    card.classList.toggle('at-top', useTop);
+    card.style.top = useTop ? Math.max(10, top - ch - 14) + 'px' : '';
+    if (final !== false) { card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap'); }
   };
-  setTimeout(place, 60);
+  clearTimeout(tourTimer);
+  tourTimer = setTimeout(() => { place(); tourTimer = setTimeout(() => place(false), 450); }, 60);
 }
+let tourTimer = 0;
+addEventListener('resize', () => { if ($('#tour') && tourI >= 0 && document.body.classList.contains('touring')) tourShow(); });
 const tourGo = (n) => { tourI = Math.max(0, Math.min(TOUR.length - 1, tourI + n)); tourShow(); };
 ACT.tour = () => { closeAll(); setTimeout(startTour, 350); };
 ACT['tour-next'] = () => (tourI >= TOUR.length - 1 ? endTour() : tourGo(1));
