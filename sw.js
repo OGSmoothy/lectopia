@@ -1,5 +1,5 @@
 /* Lectopia — service worker : fonctionne hors-ligne, met en cache l'app et les couvertures */
-const VERSION = 'lectopia-v12';
+const VERSION = 'lectopia-v13';
 const IMG_CACHE = 'lectopia-img-v1';
 const LIB_CACHE = 'lectopia-lib-v1';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
@@ -29,7 +29,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
 
   // API de recherche : toujours le réseau
-  if (/googleapis\.com\/books|openlibrary\.org\/search|supabase\.co/.test(req.url) && req.destination !== 'image') return;
+  if (/googleapis\.com\/books|openlibrary\.org\/(search|api)|catalogue\.bnf\.fr|supabase\.co/.test(req.url) && req.destination !== 'image') return;
 
   // Bibliothèques (lecteur de code-barres, OCR) : cache d'abord pour fonctionner hors-ligne ensuite
   if (/cdn\.jsdelivr\.net|tessdata\.projectnaptha\.com|unpkg\.com/.test(url.host)) {
@@ -48,7 +48,7 @@ self.addEventListener('fetch', (e) => {
         if (hit) return hit;
         try {
           const res = await fetch(req);
-          if (res.ok || res.type === 'opaque') { c.put(req, res.clone()); trim(IMG_CACHE, 400); }
+          if (res.ok) { c.put(req, res.clone()); trim(IMG_CACHE, 400); }   // les réponses opaques (échecs possibles) ne sont pas mémorisées ici : l'app mémorise elle-même les couvertures qui s'affichent
           return res;
         } catch (err) { return hit || Response.error(); }
       })
