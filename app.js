@@ -934,7 +934,7 @@ async function startScan() {
   const box = $('#scanBox'); if (!box) return;
   const sc = A.scan; sc.paused = false; sc.cur = null; sc.added = 0; sc.last = '';
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { box.classList.add('off'); box.innerHTML = '<div class="msg">La caméra n\'est pas disponible ici (HTTPS requis).<br>Tape l\'ISBN ci-dessous.</div>'; return; }
-  box.innerHTML = '<video playsinline muted autoplay></video><div class="scan-frame"></div><div class="scan-top"><span class="count" id="scanCount" hidden></span><button class="torch" data-act="torch" hidden aria-label="Lampe">🔦</button></div><div id="scanVerdict" class="vd"></div>';
+  box.innerHTML = '<video playsinline muted autoplay></video><div class="scan-frame"></div><div class="scan-top"><span class="count" id="scanCount" hidden></span><button class="torch zoom" data-act="zoom" hidden aria-label="Zoom">1×</button><button class="torch" data-act="torch" hidden aria-label="Lampe">🔦</button></div><div class="scan-tip">Code à 15–20 cm · touche l’écran pour faire le point</div><div class="focus-ring"></div><div id="scanVerdict" class="vd"></div>';
   const video = $('video', box); let alive = true;
   const handle = (raw) => {
     const code = String(raw).replace(/[^\dXx]/g, ''); const now = Date.now();
@@ -943,22 +943,63 @@ async function startScan() {
     sc.last = code; sc.lastT = now; sc.paused = true; vibrate(30); onScanned(code);
   };
   try {
+    const tune = async (track) => {
+      sc.track = track;
+      let caps = {}; try { caps = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) { /* ignore */ }
+      sc.caps = caps;
+      const adv = {};
+      if (caps.focusMode && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+      if (caps.exposureMode && caps.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
+      if (caps.whiteBalanceMode && caps.whiteBalanceMode.includes('continuous')) adv.whiteBalanceMode = 'continuous';
+      if (caps.zoom && caps.zoom.max >= 2) { sc.zoom = Math.min(caps.zoom.max, 1.6); adv.zoom = sc.zoom; const z = $('.zoom', box); if (z) { z.hidden = false; z.textContent = sc.zoom.toFixed(1).replace('.0', '') + '×'; } }
+      if (Object.keys(adv).length) await track.applyConstraints({ advanced: [adv] }).catch(() => {});
+      if (caps.torch) { const t = $('.torch:not(.zoom)', box); if (t) t.hidden = false; }
+    };
+    const refocus = (ev) => {
+      const r = video.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+      const ring = $('.focus-ring', box); if (ring) { const b = box.getBoundingClientRect(); ring.style.left = (ev.clientX - b.left) + 'px'; ring.style.top = (ev.clientY - b.top) + 'px'; ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go'); }
+      const t = sc.track; if (!t) return; const c = sc.caps || {};
+      if (c.focusMode && c.focusMode.includes('single-shot')) {
+        t.applyConstraints({ advanced: [Object.assign({ focusMode: 'single-shot' }, c.pointsOfInterest ? { pointsOfInterest: [{ x, y }] } : {})] }).catch(() => {});
+        setTimeout(() => { if (alive && c.focusMode.includes('continuous')) t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); }, 1500);
+      } else if (c.focusMode && c.focusMode.includes('continuous')) t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    };
+    box.addEventListener('click', (ev) => { if (!ev.target.closest('.torch,#scanVerdict')) refocus(ev); });
+    const vconstr = { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
     if ('BarcodeDetector' in window) {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: vconstr, audio: false });
       video.srcObject = stream; await video.play().catch(() => {});
-      const track = stream.getVideoTracks()[0]; sc.track = track;
-      try { if (track.getCapabilities && track.getCapabilities().torch) $('.torch', box).hidden = false; } catch (e) { /* ignore */ }
+      await tune(stream.getVideoTracks()[0]);
       const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a'] });
       stopCam = () => { alive = false; stream.getTracks().forEach((t) => t.stop()); };
-      const loop = async () => { if (!alive) return; if (!sc.paused) { try { const r = await det.detect(video); if (r.length) handle(r[0].rawValue); } catch (e) { /* frame pas prête */ } } setTimeout(loop, 220); };
+      const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true }); let n = 0;
+      const loop = async () => {
+        if (!alive) return;
+        if (!sc.paused && video.videoWidth) {
+          try {
+            const vw = video.videoWidth, vh = video.videoHeight; let src = video;
+            if (n++ % 3 !== 2) { /* 2 images sur 3 : zone centrale pleine résolution, plus nette et plus rapide */
+              const w = Math.round(vw * .8), h = Math.round(vh * .5); cv.width = w; cv.height = h;
+              cx.filter = 'contrast(1.25) grayscale(1)'; cx.drawImage(video, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, w, h); src = cv;
+            }
+            const r = await det.detect(src); if (r.length) handle(r[0].rawValue);
+          } catch (e) { /* frame pas prête */ }
+        }
+        setTimeout(loop, 120);
+      };
       loop();
     } else {
       await loadZXing();
-      const reader = new ZXing.BrowserMultiFormatReader();
+      const hints = new Map(); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A]);
+      const reader = new ZXing.BrowserMultiFormatReader(hints, 150);
       stopCam = () => { alive = false; reader.reset(); };
-      reader.decodeFromVideoDevice(null, video, (res) => { if (res) handle(res.getText()); });
+      const cb = (res) => { if (res) handle(res.getText()); };
+      if (reader.decodeFromConstraints) reader.decodeFromConstraints({ video: vconstr, audio: false }, video, cb); else reader.decodeFromVideoDevice(null, video, cb);
+      video.addEventListener('playing', () => { const s = video.srcObject; if (s && s.getVideoTracks) tune(s.getVideoTracks()[0]); }, { once: true });
     }
   } catch (e) {
+    console.warn('scan', e);
     const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
     box.classList.add('off'); box.innerHTML = `<div class="msg">${denied ? 'Accès à la caméra refusé. Autorise-le dans les réglages du navigateur.' : 'Scanner indisponible sur cet appareil.'}<br>Tu peux taper l'ISBN ci-dessous.</div>`;
   }
@@ -1144,6 +1185,12 @@ const ACT = {
   add: () => openAdd(),
   addtab: (el) => { stopScan(); A.tab = el.dataset.v; A.results = []; A.msg = ''; renderAdd(); },
   scanmode: (el) => { A.scan.mode = el.dataset.v; $$('#scanModes button').forEach((b) => b.classList.toggle('on', b === el)); initSegs(el.closest('.seg').parentElement, false); scanHint(); },
+  zoom: (el) => {
+    const t = A.scan.track, z = A.scan.caps && A.scan.caps.zoom; if (!t || !z) return;
+    const lv = [1, 1.6, 2.5, 4].filter((v) => v >= z.min && v <= z.max); if (!lv.length) return;
+    const i = lv.findIndex((v) => Math.abs(v - (A.scan.zoom || 1)) < .05); A.scan.zoom = lv[(i + 1) % lv.length];
+    t.applyConstraints({ advanced: [{ zoom: A.scan.zoom }] }).catch(() => {}); el.textContent = String(A.scan.zoom).replace(/(\.\d).*/, '$1') + '×';
+  },
   torch: (el) => { const t = A.scan.track; if (!t) return; A.scan.torch = !A.scan.torch; t.applyConstraints({ advanced: [{ torch: A.scan.torch }] }).catch(() => toast('Lampe indisponible')); el.classList.toggle('on', A.scan.torch); },
   'sv-next': () => resumeScan(),
   'sv-add': (el) => { const c = A.scan.cur; if (!c) return; addBook(candToBook(c, el.dataset.wl === '1')); vibrate([10, 40, 10]); toast(el.dataset.wl === '1' ? 'Ajouté à la wishlist ♡' : 'Ajouté à ta bibliothèque ✓'); resumeScan(); },
@@ -1370,7 +1417,7 @@ snapshot(); keepStorage();
 render();
 if (!localStorage.getItem(TOUR_KEY)) {
   if (HAD_DATA) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* ignore */ } }
-  else setTimeout(startTour, 1800);
+  else setTimeout(startTour, 3800);
 }
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

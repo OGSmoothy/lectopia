@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Lectopia</title>
 <meta name="description" content="Lectopia — ta bibliothèque personnelle : livres, romans, mangas, BD.">
-<meta name="theme-color" content="#0b0b14">
+<meta name="theme-color" content="#0f132c">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,11 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div id="splash"><img src="icons/logo-384.webp" alt="Lectopia" width="150" height="150"></div>
+<div id="splash" aria-hidden="true"><div class="sp-stage">
+  <div class="sp-glow"></div>
+  <div class="sp-book"><img class="sp-logo" src="icons/logo-384.webp" alt="" width="168" height="168"><div class="sp-pages"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i></div><div class="sp-sparks"><b style="--a:0deg;--d:90px;--s:4px;--c:#8b6bff"></b><b style="--a:37deg;--d:127px;--s:9px;--c:#ff5fa2"></b><b style="--a:74deg;--d:94px;--s:8px;--c:#ffb547"></b><b style="--a:90deg;--d:131px;--s:7px;--c:#fff"></b><b style="--a:127deg;--d:98px;--s:6px;--c:#8b6bff"></b><b style="--a:164deg;--d:135px;--s:5px;--c:#ff5fa2"></b><b style="--a:180deg;--d:102px;--s:4px;--c:#ffb547"></b><b style="--a:217deg;--d:139px;--s:9px;--c:#fff"></b><b style="--a:254deg;--d:106px;--s:8px;--c:#8b6bff"></b><b style="--a:270deg;--d:143px;--s:7px;--c:#ff5fa2"></b><b style="--a:307deg;--d:110px;--s:6px;--c:#ffb547"></b><b style="--a:344deg;--d:147px;--s:5px;--c:#fff"></b></div></div>
+  <div class="sp-word">Lectopia</div><div class="sp-sub">Ta bibliothèque, partout avec toi</div>
+</div></div>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -52,6 +56,7 @@
 <div id="fx" aria-hidden="true"></div>
 
 <script src="app.js"></script>
-<script>addEventListener("load",()=>setTimeout(()=>{var s=document.getElementById("splash");s&&s.classList.add("off");setTimeout(()=>s&&s.remove(),900)},700))</script>
+<script>(function(){var s=document.getElementById("splash");if(!s)return;var done=false;function end(){if(done)return;done=true;s.classList.add("off");setTimeout(function(){s.remove()},800)}
+var rm=matchMedia("(prefers-reduced-motion:reduce)").matches;setTimeout(end,rm?600:3300);s.addEventListener("click",end)})()</script>
 </body>
 </html>
