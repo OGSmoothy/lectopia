@@ -75,21 +75,36 @@ try { S = hydrate(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { 
 let q = '';
 
 let saveT;
-function flush() { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Stockage du téléphone plein ⚠️'); } }
+const lsBytes = () => { let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += (k.length + (localStorage.getItem(k) || '').length) * 2; } } catch (e) { /* ignore */ } return n; };
+function flush() {
+  clearTimeout(saveT); const j = JSON.stringify(S);
+  try { localStorage.setItem(KEY, j); return; } catch (e) { /* quota du navigateur (≈5 Mo) : on libère d'abord les copies de secours locales */ }
+  try { localStorage.removeItem(SNAP_KEY); localStorage.removeItem('lectopia.covmiss'); localStorage.removeItem('lectopia.metamiss'); localStorage.setItem(KEY, j); toast('Espace libéré : anciennes copies locales supprimées ✓'); }
+  catch (e2) { toast('Espace de l\'app plein ⚠️ · exporte ta bibliothèque dans Réglages'); }
+}
 function save() { clearTimeout(saveT); saveT = setTimeout(flush, 120); if (typeof syncTouch === 'function') syncTouch(); }
 addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 
 /* sauvegardes automatiques : 1 point par jour, 3 conservés */
+const stripImgs = (o) => JSON.stringify(o, (k, v) => (k === 'cover' && typeof v === 'string' && v.startsWith('data:') ? '' : v));
 function snapshot() {
   try {
     if (!S.books.length) return;
     const snaps = JSON.parse(localStorage.getItem(SNAP_KEY) || '[]');
     if (snaps.length && snaps[0].d === today()) return;
-    snaps.unshift({ d: today(), n: S.books.length, data: JSON.stringify(S) });
-    localStorage.setItem(SNAP_KEY, JSON.stringify(snaps.slice(0, 3)));
+    snaps.unshift({ d: today(), n: S.books.length, data: stripImgs(S) });   // sans les photos de couverture (trop lourdes)
+    localStorage.setItem(SNAP_KEY, JSON.stringify(snaps.slice(0, 2)));
   } catch (e) { /* quota : on ignore */ }
 }
+// anciennes copies de secours (v. précédentes) : on les allège pour récupérer de la place
+(function trimSnaps() {
+  try {
+    const raw = localStorage.getItem(SNAP_KEY); if (!raw || lsBytes() < 2.4e6) return;
+    const snaps = JSON.parse(raw).slice(0, 2).map((x) => ({ d: x.d, n: x.n, data: stripImgs(JSON.parse(x.data)) }));
+    localStorage.setItem(SNAP_KEY, JSON.stringify(snaps));
+  } catch (e) { try { localStorage.removeItem(SNAP_KEY); } catch (e2) { /* ignore */ } }
+})();
 const getSnaps = () => { try { return JSON.parse(localStorage.getItem(SNAP_KEY) || '[]'); } catch (e) { return []; } };
 function keepStorage() { try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* ignore */ } }
 
@@ -1549,7 +1564,7 @@ function openSettings() {
     ${!standalone ? `<div class="field-l">Installer l'app</div>${installEvt ? '<button class="pill pri" data-act="install">📲 Installer Lectopia</button>' : `<p class="sub" style="line-height:1.5">${ios ? 'Dans Safari : bouton Partager <b>⬆︎</b> puis « Sur l\'écran d\'accueil ».' : 'Dans Chrome : menu <b>⋮</b> puis « Installer l\'application » (ou « Ajouter à l\'écran d\'accueil »).'}</p>`}` : ''}
     ${typeof syncCard === 'function' ? syncCard() : ''}
     <div class="field-l">Mes données</div>
-    <p class="sub" style="line-height:1.5;margin-bottom:10px">Tout est stocké sur ton téléphone${st.lastExport ? ` · dernière sauvegarde le ${fmt(st.lastExport)}` : ''}. <span id="persistState"></span></p>
+    <p class="sub" style="line-height:1.5;margin-bottom:10px">Tout est stocké sur ton téléphone (${(lsBytes() / 1048576).toFixed(1)} Mo sur ≈5 Mo)${st.lastExport ? ` · dernière sauvegarde le ${fmt(st.lastExport)}` : ''}. <span id="persistState"></span></p>
     <div class="actions" style="margin-top:0"><button class="pill" data-act="export">⬇︎ Sauvegarde (JSON)</button><button class="pill" data-act="exportcsv">⬇︎ Export CSV</button><button class="pill" data-act="import">⬆︎ Restaurer</button><button class="pill" data-act="importcsv">⬆︎ Importer un CSV</button></div>
     <input type="file" id="impFile" accept="application/json,.json" hidden><input type="file" id="impCsv" accept=".csv,text/csv" hidden>
     <p class="hint" style="text-align:left;padding:8px 0 0">L'import CSV accepte l'export Goodreads, un export Lectopia ou un tableur avec une colonne Titre.</p>
