@@ -1802,8 +1802,26 @@ async function syCrypto(key) {
   const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: enc.encode('lectopia-v1'), iterations: 120000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   return { id, k };
 }
-const syEncrypt = async (k, obj) => { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify(obj)))); const o = new Uint8Array(12 + ct.length); o.set(iv); o.set(ct, 12); return b64(o); };
-const syDecrypt = async (k, s) => { const u = unb64(s); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, k, u.slice(12)))); };
+// compression gzip avant chiffrement (le JSON se réduit d'environ 5 à 10 fois) ; l'ancien format non compressé reste lisible
+const gz = async (u8, mode) => { const cs = new (mode === 'c' ? CompressionStream : DecompressionStream)('gzip'); const w = cs.writable.getWriter(); w.write(u8); w.close(); return new Uint8Array(await new Response(cs.readable).arrayBuffer()); };
+const syEncrypt = async (k, obj) => {
+  const iv = crypto.getRandomValues(new Uint8Array(12)); let raw = new TextEncoder().encode(JSON.stringify(obj));
+  if (typeof CompressionStream !== 'undefined') { try { raw = await gz(raw, 'c'); } catch (e) { /* non compressé */ } }
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, raw)); const o = new Uint8Array(12 + ct.length); o.set(iv); o.set(ct, 12); return b64(o);
+};
+const syDecrypt = async (k, s) => {
+  const u = unb64(s); let raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, k, u.slice(12)));
+  if (raw[0] === 0x1f && raw[1] === 0x8b) raw = await gz(raw, 'd');
+  return JSON.parse(new TextDecoder().decode(raw));
+};
+// données prêtes à envoyer : si c'est encore trop lourd, on retire les photos de couverture prises à la main
+const SY_MAX = 5.5e6;
+async function syPayload(k) {
+  let o = snapshotForSync(), d = await syEncrypt(k, o);
+  if (d.length > SY_MAX) { o = Object.assign({}, o, { books: o.books.map((b) => (b.cover && b.cover.startsWith('data:') ? Object.assign({}, b, { cover: '' }) : b)) }); d = await syEncrypt(k, o); }
+  if (d.length > SY_MAX) throw new Error('Bibliothèque trop volumineuse pour le cloud');
+  return d;
+}
 async function syCall(o) {
   const r = await fetch(SYNC_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) });
   let j = {}; try { j = await r.json(); } catch (e) { /* ignore */ }
@@ -1811,7 +1829,6 @@ async function syCall(o) {
 }
 const snapshotForSync = () => {
   const o = { v: 2, books: S.books, log: S.log, sessions: S.sessions, series: S.series, chDone: S.chDone, settings: S.settings, created: S.created };
-  if (JSON.stringify(o).length > 1300000) o.books = o.books.map((b) => (b.cover && b.cover.startsWith('data:') ? Object.assign({}, b, { cover: '' }) : b));
   return o;
 };
 function applyRemote(obj) {
@@ -1843,14 +1860,14 @@ async function syncNow(opts = {}) {
     const g = await syCall({ action: 'get', id });
     if (g.status !== 200) throw new Error('Serveur indisponible');
     if (!g.exists) {
-      const p = await syCall({ action: 'put', id, rev: 0, data: await syEncrypt(k, snapshotForSync()) });
-      if (!p.ok) throw new Error('Envoi impossible');
+      const p = await syCall({ action: 'put', id, rev: 0, data: await syPayload(k) });
+      if (!p.ok) throw new Error(p.status === 413 ? 'Bibliothèque trop volumineuse pour le cloud' : 'Envoi impossible');
       m.rev = p.rev; m.dirty = false; m.at = Date.now(); syWrite(m);
     } else if (g.rev === m.rev) {
       if (m.dirty || opts.force) {
-        const p = await syCall({ action: 'put', id, rev: g.rev, data: await syEncrypt(k, snapshotForSync()) });
+        const p = await syCall({ action: 'put', id, rev: g.rev, data: await syPayload(k) });
         if (p.status === 409) { sy.busy = false; return syncNow(); }
-        if (!p.ok) throw new Error('Envoi impossible');
+        if (!p.ok) throw new Error(p.status === 413 ? 'Bibliothèque trop volumineuse pour le cloud' : 'Envoi impossible');
         m.rev = p.rev; m.dirty = false;
       }
       m.at = Date.now(); syWrite(m);
@@ -1886,8 +1903,8 @@ async function syResolve(kind) {
     if (kind === 'cloud') applyRemote(remote);
     else if (kind === 'merge') applyRemote(mergeStates(snapshotForSync(), remote));
     applyingRemote = false;
-    const p = await syCall({ action: 'put', id, rev, data: await syEncrypt(k, snapshotForSync()) });
-    if (!p.ok) throw new Error('Envoi impossible');
+    const p = await syCall({ action: 'put', id, rev, data: await syPayload(k) });
+    if (!p.ok) throw new Error(p.status === 413 ? 'Bibliothèque trop volumineuse pour le cloud' : 'Envoi impossible');
     m.rev = p.rev; m.dirty = false; m.at = Date.now(); syWrite(m);
     render(); toast('Synchronisé ✓');
   } catch (e) { applyingRemote = false; syStatus('err', e.message); }
